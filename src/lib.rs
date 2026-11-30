@@ -1047,9 +1047,12 @@ impl Main {
         if self.detected.is_empty() {
             self.detected = self.code_modules(root, ctx);
         }
-        if self.teams.is_empty() {
-            self.fetch_teams();
-        }
+        // Opening the editor must stay well inside the host's 5s call budget.
+        // Fetching teams + projects + branches + modules + folders back-to-back
+        // here (each a network call) blew that budget and made the host kill &
+        // restart the plugin in a loop, so the editor never opened. Dropdown
+        // data is loaded lazily: use the saved labels for display, and let the
+        // dedicated refresh buttons / field-change handlers fetch on demand.
         self.e_team_id = m
             .team_id
             .or_else(|| self.teams.iter().find(|t| t.name == m.team_name).map(|t| t.id));
@@ -1061,10 +1064,6 @@ impl Main {
                 .map(|t| t.name.clone())
                 .unwrap_or_default()
         };
-        self.projects.clear();
-        if let Some(team_id) = self.e_team_id {
-            self.fetch_projects(team_id);
-        }
         self.e_project_pick = if !m.project_name.is_empty() {
             m.project_name.clone()
         } else {
@@ -1074,16 +1073,6 @@ impl Main {
                 .map(|p| p.name.clone())
                 .unwrap_or_default()
         };
-        if self.e_team_id.is_none() && self.e_project_pick.is_empty() {
-            self.resolve_team_for_project(&m.project_id);
-        }
-        self.branches.clear();
-        self.modules.clear();
-        if !self.e_project.is_empty() && host::secret_is_set(APIFOX_SECRET) {
-            let pid = self.e_project.clone();
-            self.refresh_lists(&pid);
-        }
-        self.fetch_folders();
         if let Some(id) = m.endpoint_folder_id {
             self.e_endpoint_folder = folder_label_by_id(&self.endpoint_folders, id);
         }
@@ -1744,6 +1733,11 @@ fn fetch_with_retry(req: &HttpRequest) -> Result<openidea_plugin::HttpResponse, 
     Err(last.unwrap_or_else(|| Error::Failed("fetch failed".into())))
 }
 
+/// Helper data for dropdowns (teams/projects/branches/modules/folders) is
+/// loaded synchronously inside a single 5s host call budget — `open_editor`
+/// fires several of these back-to-back. Keep each one short and NEVER retry:
+/// a slow/failed lookup degrades to empty dropdowns, but a 30s timeout (or a
+/// retry storm) blows the 5s budget and the host kills/restarts the plugin.
 fn call_apifox(call: &apifox::ApiCall, base: &str) -> Result<(u16, String), Error> {
     let url = rewrite_server(&call.url, base);
     let mut req = if call.method == "GET" {
@@ -1754,8 +1748,8 @@ fn call_apifox(call: &apifox::ApiCall, base: &str) -> Result<(u16, String), Erro
     for (name, value) in &call.headers {
         req = req.header(name.as_str(), value.as_str());
     }
-    req.timeout_ms = Some(30_000);
-    let response = fetch_with_retry(&req)?;
+    req.timeout_ms = Some(800);
+    let response = host::fetch(&req)?;
     Ok((response.status, response.text()))
 }
 
