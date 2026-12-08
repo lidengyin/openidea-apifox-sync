@@ -5,18 +5,43 @@
 
 方案与取舍见根目录 `Apifox插件实现方案.md`。
 
+## 改造说明（0.11.3 → 0.14.9）
+
+在 0.11.3 的基础上做了以下改造，细节见下文各章节与 `plugin.toml` 的 change-notes。
+
+- **支持 Apifox Helper 官方规则**：读取 `.apifox-helper.properties`（含多模块、按代码模块生效），
+  支持 `module`、`folder.name`、`api.name`/`api.tags`、`ignore`、`enum.*`、`json.rule.*`、
+  `method.additional.header`、`http.timeOut` 等，新增 `core/src/rules.rs`。
+- **右侧「接口预览」**：替换原「Apifox ID 查询」视图，展示当前代码项目扫描到的接口
+  （模块 › 控制器 › 目录 › 接口），支持搜索、展开/折叠、单个接口 / 目录 / 模块上传、
+  ⌘C / Ctrl+C 复制、每行固定「跳转到代码」按钮。
+- **「绑定 Apifox 项目」对话框**：左侧团队 › 项目树，右侧选择代码模块、分支、模块、上传目录；
+  上传未绑定的模块时自动打开。绑定按项目保存在插件存储中，设置页去掉全局「映射」，
+  覆盖策略、参数命名等抽成所有绑定共用的「常规」选项。
+- **编辑器行号槽**：每个接口方法一个类似书签的定位按钮，点击跳到接口预览中对应的接口（不上传）。
+- **大项目分批**：扫描与上传按定时器分批执行，避免单次调用超出 CPU 预算；
+  每批上传开启后台任务，导入请求可用 60 秒（修复 `operation timed out`）。
+- **上传反馈**：不再打开「输出」面板；状态栏与接口预览底部显示进度，每次上传结束只弹一个气球，
+  有错误时为错误气球并逐条列出。
+- **图标**：插件与行号按钮改为 Apifox 风格图标。
+
 ## 结构
 
 ```
-plugin.toml       清单：能力、命令、右键菜单、密钥声明
-src/lib.rs        插件壳：读文件 / 勾选 / 密钥 / 一次 fetch / 通知
+plugin.toml       清单：能力、命令、视图、对话框、设置页、行号槽按钮、右键菜单
+src/lib.rs        插件壳：分批扫描 / 接口预览 / 绑定 / 分批上传 / 进度与通知
+web/endpoints.html  右侧「接口预览」页面
+web/bind.html       「绑定 Apifox 项目」对话框页面
+settings/connection.json  设置页「常规」（服务器地址、公共上传选项）
+icons/locate.svg  编辑器行号旁的定位按钮图标
 core/             纯 Rust 核心（无 host 调用，独立可测）
   src/java.rs     文本扫描：类、注解、方法、字段、Javadoc 与 ///
   src/spring.rs   Spring 注解 → Endpoint / JSON Schema
+  src/rules.rs    Apifox Helper 规则（.apifox-helper.properties）解析与匹配
   src/openapi.rs  OpenAPI 3.0.3 渲染
   src/apifox.rs   导入请求（含分支/模块）+ 分支/模块列表 + counters 解析
   src/bin/apifox_gen.rs   CLI：目录 → OpenAPI
-  tests/          20 项测试
+  tests/          集成测试（含规则扫描 rules_scan.rs）
 ```
 
 ## 绑定（模块 → Apifox 项目）
@@ -190,8 +215,7 @@ cargo build --release --target wasm32-wasip2 \
   拿不到时降级主分支并提示，不会静默导错分支。
 - 一个代码模块（或 module 值）只绑定一个「Apifox 项目 + 分支 + 模块」组合。
 - 未做：Actuator 端点、YApi 导出、接口调试（Fast Request）、Groovy/JS 规则引擎、上传前拉取远端最新数据、
-  代理/日志级别/字符集设置（代理由 IDE 统一处理）、真正的增量上传（只有哈希预览）。
-- 「预览变更」只比较本地哈希，不会拉远端；刷新分支/模块后才反映远端状态。
+  代理/日志级别/字符集设置（代理由 IDE 统一处理）、真正的增量上传。
 
 ## 响应显示 `No schema defined` / 示例 null？
 
