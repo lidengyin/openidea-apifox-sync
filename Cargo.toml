@@ -1,6 +1,6 @@
 [package]
 name = "openidea-plugin-lidengyin-apifox-sync"
-version = "0.11.3"
+version = "0.14.9"
 edition = "2021"
 publish = false
 
@@ -14,7 +14,7 @@ exclude = ["core"]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-openidea-plugin = { git = "https://github.com/l0ng-ai/openidea", tag = "v0.1.46" }
+openidea-plugin = { git = "https://github.com/l0ng-ai/openidea", tag = "v0.1.58" }
 apifox-core = { path = "core" }
 serde_json = "1"
 

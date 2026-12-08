@@ -15,6 +15,7 @@ pub mod project;
 pub mod openapi;
 pub mod postman;
 pub mod yaml;
+pub mod rules;
 pub mod spring;
 
 use model::ApiDoc;
@@ -102,9 +103,24 @@ where
 /// scanned whole in that case and the caller can say so.
 pub fn scan_modules_scoped_report<F>(
     paths: &[String],
+    load: F,
+    modules: &[String],
+    selected: &[String],
+) -> ScopedScan
+where
+    F: FnMut(&str) -> Option<String>,
+{
+    scan_modules_scoped_rules(paths, load, modules, selected, &rules::RuleBook::default())
+}
+
+/// [`scan_modules_scoped_report`] with the Apifox Helper rules of `book`
+/// (`.apifox-helper.properties` of each module, nearest first).
+pub fn scan_modules_scoped_rules<F>(
+    paths: &[String],
     mut load: F,
     modules: &[String],
     selected: &[String],
+    book: &rules::RuleBook,
 ) -> ScopedScan
 where
     F: FnMut(&str) -> Option<String>,
@@ -153,7 +169,7 @@ where
     let parsed = expand(queue, &mut texts, paths, &stems, &mut load);
     let effective: &[String] = if selection_ignored { &[] } else { selected };
     ScopedScan {
-        docs: docs_from(&parsed, paths, modules, effective),
+        docs: docs_from(&parsed, paths, modules, effective, book),
         files: paths.len(),
         module_files: module_candidates.len(),
         selection_ignored,
@@ -204,7 +220,8 @@ where
                 None => continue,
             },
         };
-        let file = java::parse_file(&text);
+        let mut file = java::parse_file(&text);
+        file.path = paths[idx].clone();
         for name in file_refs(&file) {
             let base = name.rsplit('.').next().unwrap_or(&name);
             if let Some(candidates) = stems.get(base) {
@@ -224,6 +241,7 @@ fn docs_from(
     paths: &[String],
     modules: &[String],
     selected: &[String],
+    book: &rules::RuleBook,
 ) -> Vec<ApiDoc> {
     let mut origins: Vec<usize> = parsed.keys().copied().collect();
     origins.sort_unstable();
@@ -240,7 +258,7 @@ fn docs_from(
                 })
                 .map(|(i, _)| files[i])
                 .collect();
-            spring::scan_indexed(&index, &picked)
+            spring::scan_indexed_rules(&index, &picked, book)
         })
         .collect()
 }
@@ -273,7 +291,8 @@ fn parse_reachable(files: &[(String, String)]) -> (Vec<java::JavaFile>, Vec<usiz
         if parsed.contains_key(&idx) {
             continue;
         }
-        let file = java::parse_file(&files[idx].1);
+        let mut file = java::parse_file(&files[idx].1);
+        file.path = files[idx].0.clone();
         for name in file_refs(&file) {
             if let Some(candidates) = registry.get(&name) {
                 for &candidate in candidates {
@@ -346,11 +365,22 @@ fn file_refs(file: &java::JavaFile) -> Vec<String> {
         out.extend(cls.bases.iter().cloned());
         for field in &cls.fields {
             out.extend(type_names(&field.ty));
+            // `@see UserType` / `{@link UserType}` (enum.use.* rules).
+            for value in field.tags.values() {
+                out.extend(type_names(value));
+            }
+            if field.doc.contains("{@link") {
+                out.extend(type_names(&field.doc));
+            }
         }
         for method in &cls.methods {
             out.extend(type_names(&method.ret));
             for param in &method.params {
                 out.extend(type_names(&param.ty));
+            }
+            // `@response List<UserVO>` (method.return rules).
+            for value in method.doc.tags.values() {
+                out.extend(type_names(value));
             }
         }
     }
@@ -401,14 +431,20 @@ pub fn generate(sources: &[String]) -> String {
 
 /// Prepends `server.servlet.context-path` to every endpoint path (once).
 pub fn prefix_paths(doc: &mut ApiDoc, prefix: &str) {
+    for ep in &mut doc.endpoints {
+        prefix_endpoint(ep, prefix);
+    }
+}
+
+/// [`prefix_paths`] for one endpoint; skipped when `class.prefix.path`
+/// already set the prefix.
+pub fn prefix_endpoint(ep: &mut model::Endpoint, prefix: &str) {
     let prefix = normalize_prefix(prefix);
-    if prefix.is_empty() {
+    if prefix.is_empty() || ep.prefixed {
         return;
     }
-    for ep in &mut doc.endpoints {
-        if !ep.path.starts_with(&prefix) {
-            ep.path = format!("{prefix}{}", ep.path);
-        }
+    if !ep.path.starts_with(&prefix) {
+        ep.path = format!("{prefix}{}", ep.path);
     }
 }
 

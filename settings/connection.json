@@ -1,0 +1,59 @@
+{
+  "properties": {
+    "server": {
+      "type": "string",
+      "title": "Apifox 服务器地址",
+      "description": "公网 SaaS 保持默认；私有化部署填写自己的地址（http:// 或 https:// 开头）。访问令牌存放在系统钥匙串，点下方「设置访问令牌」修改。",
+      "group": "服务器",
+      "default": "https://api.apifox.com"
+    },
+    "endpointMode": {
+      "type": "string",
+      "title": "接口覆盖策略",
+      "description": "Apifox 里已有同名接口时怎么处理；所有绑定共用。绑定（源代码模块 → Apifox 项目）按项目保存在插件里，用「绑定 Apifox 项目」管理。",
+      "enum": [
+        "智能合并",
+        "覆盖所有字段",
+        "不导入",
+        "保留两者"
+      ],
+      "default": "智能合并",
+      "group": "上传选项"
+    },
+    "schemaMode": {
+      "type": "string",
+      "title": "数据模型覆盖策略",
+      "enum": [
+        "智能合并",
+        "覆盖所有字段",
+        "不导入",
+        "保留两者"
+      ],
+      "default": "智能合并",
+      "group": "上传选项"
+    },
+    "naming": {
+      "type": "string",
+      "title": "参数命名",
+      "description": "导出时转换参数与字段名。",
+      "enum": [
+        "保持原样",
+        "小驼峰",
+        "大驼峰",
+        "下划线",
+        "短横线",
+        "全小写",
+        "全大写"
+      ],
+      "default": "保持原样",
+      "group": "上传选项"
+    },
+    "updateFolder": {
+      "type": "boolean",
+      "title": "覆盖时同步更新接口目录",
+      "description": "已存在的接口也移动到本次指定的目录（updateFolderOfChangedEndpoint）。",
+      "default": false,
+      "group": "上传选项"
+    }
+  }
+}

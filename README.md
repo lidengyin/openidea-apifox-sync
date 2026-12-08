@@ -19,81 +19,93 @@ core/             纯 Rust 核心（无 host 调用，独立可测）
   tests/          20 项测试
 ```
 
-## 按代码模块映射（对齐 ApifoxHelper）
+## 绑定（模块 → Apifox 项目）
 
-1. 「映射」标签点 **检测模块**：读 `pom.xml` / `settings.gradle(.kts)`，每个模块生成一行；
-   也可以自己增删行。
-2. **双击行**打开编辑：启用、Apifox 项目 ID、分支/版本（下拉，来自
-   `/api/v1/projects/{id}/sprint-branches`）、模块（下拉，来自 `/modules?branchId=`）。
-3. 表格里的「启用」单元格可直接改成 是/否；`同步全部` 只跑启用的行。
-4. 每行独立导入：`options.targetBranchId` + `options.moduleId`，只扫描该模块目录下的 `.java`。
+「**绑定 Apifox 项目**」对话框（接口预览工具栏的链接图标、右键菜单、项目视图右键 `Apifox Sync`、
+设置页按钮都能打开；上传时模块没有绑定会自动弹出）：
 
-分支/模块按「行」记住；项目 ID 改动后重开该行会重新拉分支。拉不到分支列表（权限/网络）时
-降级主分支并提示，不会静默导错分支。
+- 左侧：团队 › 项目（显示项目 ID），可搜索、刷新。
+- 右侧：**源代码 › 模块**（`pom.xml` / `settings.gradle` 检测到的代码模块，以及规则 `module` 的值）；
+  **Apifox › 分支/版本、模块**（默认「(默认模块)」，导入时不带 moduleId；下拉显示 ID）；
+  **指定上传目录**（默认根目录，非主分支只能上传到根目录）。
+- 绑定只属于当前项目，保存在插件存储里；同一模块再次绑定会覆盖。对话框下方列出当前项目全部已绑定模块，
+  点一行即可修改，「解除绑定」需连点两次确认。没有任何绑定时仍读取项目根的 `.apifox-sync.json`。
+
+上传时每个接口这样找绑定：规则 `module` 有绑定就用它，否则用接口所在最深的已绑定代码模块。
+有模块没有绑定时会打开对话框并选好该模块（后台步骤里改为带「绑定 Apifox 项目」按钮的通知）。
+
+设置 › 插件 › Apifox Sync › **常规**：Apifox 服务器地址（公网 SaaS 默认 `https://api.apifox.com`）；
+上传选项（接口/数据模型覆盖策略、参数命名、覆盖时同步更新接口目录，所有绑定共用）；
+按钮「设置访问令牌」（存系统钥匙串，插件读不到明文）、「测试连接」、「绑定 Apifox 项目」、「打开接口预览」。
+设置页不放映射：IDE 设置固定有全局层，插件无法隐藏。
 
 ## 界面
 
-右侧工具窗「Apifox Sync」两个标签（一个视图 body 只能是 Form 或 Table）：
-
-- **Apifox Sync**：服务器 / 地址 / 访问令牌（留空不变，保存进钥匙串）+ 令牌状态。
-- **映射**：启用 / 代码模块 / Apifox 项目 / 分支·版本 / 模块 / 接口目录 / 模型目录 / 覆盖策略；
-  工具栏 `+`、`编辑`、`−`、`清空`、`从配置导入`、`预览变更`、`刷新分支`、`同步全部`（新增/删除作用于当前选中行；编辑页里用「刷新模块」重拉源代码模块下拉，不会自动建行）。双击行是带下拉的编辑表单
-  （表格单元格只能输入文本，所以下拉放在编辑表单里）。
-
-编辑表单覆盖导入的关键项：
-
-| 字段 | 作用 |
-| --- | --- |
-| 源代码模块 | 从 pom.xml / settings.gradle 检测出的模块下拉，改行绑定的目录 |
-| 团队 → Apifox 项目 | 团队下拉（`/api/v1/user-teams`）→ 项目下拉（`/teams/{id}/projects`），选中即回填项目 ID |
-| Apifox 项目 ID（可手填） | 不想用下拉时直接填数字 |
-| 分支 / 版本、模块 | `targetBranchId` / `moduleId`（`刷新分支` 重新拉） |
-| 接口导入到 / 数据模型导入到（目录 ID） | `targetEndpointFolderId` / `targetSchemaFolderId` |
-| 接口 / 数据模型覆盖策略 | 智能合并 / 覆盖所有字段 / 不导入 / 保留两者 |
-| 参数命名转换 | 保持原样 / 小驼峰 / 大驼峰 / 下划线 / 短横线 / 全小写 / 全大写 |
-| 覆盖时同步更新接口目录 | `updateFolderOfChangedEndpoint` |
-
-模块名取 pom **自身**的 `artifactId`（已跳过 `<parent>`；同名时下拉显示 `名称 (#序号)`，不再带路径），
-编辑页「刷新模块」实测 saas-backend 得到 38 个模块供下拉选择（只填列表，不生成行）。
+- **右侧「接口预览」**：`接口数: N` › 模块（规则 `module` 的值，否则代码模块）› 控制器（类全名）›
+  目录（`folder.name` 规则）› 接口（请求方法 + 名称，右侧「路径」列）。只展示扫描结果，不显示属于哪个项目。
+  - 工具栏：刷新、搜索、全部展开、全部折叠、上传选中（接口 / 目录 / 控制器 / 模块 / 全部）、绑定、设置。
+  - 每个接口行最前面固定一个「跳转到代码」按钮（双击行、Enter 同样跳转）。
+  - 复制：选中行按 ⌘C / Ctrl+C 复制接口路径（目录、模块复制名称）；右键可复制路径、名称、「方法 路径」（需要可选权限「剪贴板」）。
+  - 右键：上传到 Apifox、复制、绑定 Apifox 项目、展开全部子项；根节点右键可「上传全部」「重新扫描」。
+  - 大项目分批扫描（先用 IDE 文本搜索找 Controller 文件，每批一次调用、只解析 Controller），根节点显示扫描进度。
+  - 键盘：↑↓ 移动，←→ 折叠/展开，Enter 打开。
+- **编辑器行号槽**：每个接口方法有一个类似书签的「在接口预览中定位」按钮（Apifox 样式图标）（先重新解析该文件，展开接口预览树、选中并高亮该接口），不会上传。
+- **导入结果**：上传按绑定、每 80 个 Controller 文件一批在后台进行，不打开「输出」面板。上传中在 IDE 底部状态栏显示进度
+  （`Apifox 上传 ▰▰▱▱ 2/4 批`，点击打开接口预览），接口预览底部同步显示；每次上传只在结束时弹出一个气球：成功为信息气球（自动消失），
+  有失败、Apifox 未导入或中断时为错误气球（保留到手动关闭）并逐条列出错误；每批明细（含 Apifox 返回全 0 时的请求选项与原始响应）写入 IDE 日志。
 
 另外自动处理：Spring / JAX-RS / Feign 注解、Swagger 2/3 注解、`@module`/`@ignore`、
 `@JsonProperty/@JSONField/@SerializedName` 改名、`@Size/@Min/@Max/@Pattern/@Email` 约束、
 枚举常量、`server.servlet.context-path`、按类型生成示例值。
 
-界面与命令共用同一份 storage（映射数组），改哪边都生效；旧版单项目配置会自动迁移成一行。
-
-### 项目 ID 填在哪里
-
-1. 右侧「Apifox Sync」→「映射」标签；
-2. **双击任意一行**（0.10.1 起表格不可编辑，双击/回车直接进编辑页）；
-3. 表单第 5 项「**Apifox 项目 ID（必填，数字）**」就是填写处；
-   也可以先在第 3、4 项选「团队 → Apifox 项目」，会自动回填 ID；
-4. 同一页继续选分支/版本、模块，点「保存」。
-
 ## 同步范围与目录
 
-- **只同步选中的 Controller/目录**：在项目视图右键某个 `.java` 或目录 → `同步全部`，
-  只会用包含该路径的模块行，并且只导出这次选中文件里的接口（类型仍按全项目解析）。
+- **只同步选中的 Controller/目录**：在项目视图右键某个 `.java` 或目录 → `Apifox Sync › 同步接口到 Apifox`，
+  只导出这次选中文件里的接口（类型仍按全项目解析），按各自的绑定上传。
 - **tag 名称**：方法 `@module` → 类 `@module` → Swagger `@Tag(name=…)` / `@Api(tags=…)` → Controller 类名；tag 用于接口分组，不决定目录。
-- **目录与参考实现一致**：不写 `x-apifox-folder`、不按 Controller 自动建目录；接口进映射里「接口导入到」选的目录，
-  默认根目录。目录下拉来自 `GET /api/v1/projects/{id}/api-detail-folders?moduleId=`（模型目录用
-  `api-schema-detail-folders`），编辑页「刷新目录」重新拉取；切分支/模块会自动重拉。
-- 已经导入到根目录的接口要挪进目录：编辑该行，选好目录并勾选「覆盖时同步更新接口目录」再同步一次
+- **目录**：没有 `.apifox-helper.properties` 时不写 `x-apifox-folder`，接口进绑定里「指定上传目录」选的目录（默认根目录）；
+  配置了规则时按 `folder.name` 写 `x-apifox-folder`（见下文规则章节）。
+- 已经导入到根目录的接口要挪进目录：绑定里「指定上传目录」选好目录，并在设置 › 常规勾选「覆盖时同步更新接口目录」再同步一次
   （对应 `updateFolderOfChangedEndpoint`）。
+## Apifox Helper 规则（.apifox-helper.properties）
+
+兼容 IDEA 版 Apifox Helper 的项目内配置：项目根、各模块根目录的 `.apifox-helper.properties`
+（旧名 `.apifox-uploader.config`）都会读取，扫描某个源文件时就近的配置优先，再依次叠加上级目录的配置。
+没有任何配置文件时，导出结果与之前版本完全一致。
+
+- **语法**：`#tag`（Javadoc 标签）、`@注解`（取 value/位置参数）、`@注解#属性`、`!` 取反、字面量、
+  `key[filter]=value`（filter 同样支持以上写法，或直接写类全名）、`${变量}`、`\` 续行、```` ``` ```` 多行块、
+  `properties.additional=${module_path}/src/main/resources/application.yml`（读取 Spring 配置作为变量）、
+  旧规则名（`api.tag`、`method.doc`、`param.default.value`、`json.rule.field.name` 等）。
+- **不执行脚本**：`groovy:` / `js:` 规则（值或 filter）以及只能用脚本表达的回调（`api.*.parse.*`、
+  `json.*.parse.*`、`export.after`、`http.call.*`）、`field.order.with`、`method.request/response.replace`、
+  `field.schema.permit.null`、`mdoc.*` 不生效；跳过的条数显示在接口面板状态栏。
+- **支持的规则**：
+
+| 范围 | 规则 |
+| --- | --- |
+| 基础 | `ignore`、`module`、`folder.name`（写入 `x-apifox-folder`；先方法后类，都没有时取 Controller 注释标题，否则类名）、`class.prefix.path` |
+| API | `api.name`、`api.tags`（数组注解值拆成多个标签，`api.tags.delimiter`）、`api.status`（`x-apifox-status`）、`method.description`、`method.default.http.method`、`method.defaultContentType`、`method.additional.header`、`method.additional.param`、`method.return`（支持 `{@link}`，`R`/`Result` 等包装仍会去除）、`method.return.main`（去包装后无需处理）、`method.return.body.type`、`path.multi` |
+| 参数 | `param.ignore`、`param.required`、`param.defaultValue`、`param.description`、`param.type`（body/form/query） |
+| 字段 | `field.name`、`field.ignore`、`field.required`、`field.description`、`field.defaultValue`、`field.example`、`field.mock`（`x-apifox-mock`，`field.mock.resolveProperty`）、`field.order`、`field.schema.title/min.length/max.length/format/pattern/const/read.only/write.only`、`constant.field.ignore`（静态字段本就不导出） |
+| 枚举 | 字段 `@see 枚举` / `{@link 枚举}`：`enum.use.custom`、`enum.use.by.type`（未配置时按官方推荐视为 true）、`enum.use.ordinal`、`enum.use.name`；枚举类型字段：`json.rule.enum.convert`（`~#field`）；输出 `enum` + `x-apifox-enum` |
+| JSON | `json.rule.convert`（类全名，不支持 `#regex:`）、`json.rule.class.description` |
+| 其他 | `auto.format.url`、`http.timeOut`（根目录配置，导入请求超时） |
+
+- **module → 项目**：与官方一致，`module` 用来决定导入到哪个 Apifox 项目：在绑定对话框的「模块」里选这个
+  module 值并绑定项目；没有绑定的 module 值按接口所在的代码模块的绑定上传。
+  `.apifox-sync.json` 里对应 `ruleModule`。
+
 ## 服务器、导出与配置
 
-- **服务器地址**：设置页可在「公网 SaaS / 私有化部署」间切换并填地址；保存后所有请求改走该地址。
-  自定义域名首次请求会触发宿主 `net:ask` 授权。`测试连接` 会读一次分支列表验证令牌与网络。
+- **服务器地址**：设置 › Apifox Sync › 连接 填写；所有请求改走该地址。
+  自定义域名首次请求会触发宿主 `net:ask` 授权。「测试连接」读一次分支（或团队）列表验证令牌与网络。
 - **导出**：`导出 OpenAPI YAML` → `docs/openapi.yaml`；`导出 Postman Collection` →
   `docs/postman_collection.json`（命令面板或项目视图右键）。
 - **配置即代码**：项目根放 `.apifox-sync.json`：
-  `{"mappings":[{"name":"saas-erp","path":"saas-erp","projectId":"8957701","branchId":1,"moduleId":2}]}`
-  ，映射页点「从配置导入」整体覆盖。
-- **预览变更**：用上次同步时保存的内容哈希逐模块比较，报告「N 个模块有变更」；不访问网络。
-- **导入结果**（0.11.0）：同步一开始就打开「导入结果」标签，每传完一个模块刷新一次——按模块列出
-  项目 ID/名称、分支、模块、接口目录、数据模型目录、接口清单，以及 Endpoints/Schemas 的
-  Created/Updated/Ignored/Failed 计数表（与参考插件控制台输出同一份信息）；失败的模块显示原因。
-- **测试连接**：设置页按钮，用当前服务器 + 令牌读映射里的第一个项目。
+  `{"mappings":[{"name":"saas-erp","path":"saas-erp","projectId":"8957701","branchId":1,"moduleId":2,"ruleModule":""}]}`
+  ，当前项目没有任何绑定时使用。
+- **测试连接**：设置 › 常规 页按钮，用当前服务器 + 令牌读第一个绑定项目的分支列表（没有绑定时读团队列表）。
 
 ## 已验证
 
@@ -176,7 +188,7 @@ cargo build --release --target wasm32-wasip2 \
 - `context-path` 只读项目内的 `application.*` / `bootstrap.*`；Nacos/Apollo 等配置中心里的值读不到。
 - 分支/模块列表用的是 Apifox 客户端内部 API（与官方 CLI 相同），不在开放 API 文档内；
   拿不到时降级主分支并提示，不会静默导错分支。
-- 一个代码模块只映射到一个「Apifox 项目 + 分支 + 模块」组合。
+- 一个代码模块（或 module 值）只绑定一个「Apifox 项目 + 分支 + 模块」组合。
 - 未做：Actuator 端点、YApi 导出、接口调试（Fast Request）、Groovy/JS 规则引擎、上传前拉取远端最新数据、
   代理/日志级别/字符集设置（代理由 IDE 统一处理）、真正的增量上传（只有哈希预览）。
 - 「预览变更」只比较本地哈希，不会拉远端；刷新分支/模块后才反映远端状态。

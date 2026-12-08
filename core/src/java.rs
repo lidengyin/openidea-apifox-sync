@@ -37,6 +37,8 @@ pub struct JavaField {
     pub name: String,
     pub ty: String,
     pub doc: String,
+    /// Javadoc tags of the field (`@see`, `@mock`, `@deprecated` ...).
+    pub tags: BTreeMap<String, String>,
     pub anns: Vec<Ann>,
     pub line: u32,
 }
@@ -73,11 +75,26 @@ pub struct JavaClass {
     pub methods: Vec<JavaMethod>,
     /// Constants of an `enum`; empty for classes/interfaces.
     pub enum_values: Vec<String>,
+    /// Constants of an `enum` with their constructor arguments and Javadoc.
+    pub enum_consts: Vec<EnumConst>,
+    /// Field set by each constructor argument of an `enum`, in argument order.
+    pub enum_ctor: Vec<String>,
     pub line: u32,
+}
+
+/// `/** 管理员 */ ADMIN(1, "管理员")` -> name `ADMIN`, args `["1", "\"管理员\""]`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct EnumConst {
+    pub name: String,
+    /// Raw argument expressions, string literals still quoted.
+    pub args: Vec<String>,
+    pub doc: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct JavaFile {
+    /// Project-relative path; set by the caller, empty when unknown.
+    pub path: String,
     pub classes: Vec<JavaClass>,
     pub package: String,
     pub imports: Vec<String>,
@@ -369,7 +386,7 @@ pub fn parse_file(src: &str) -> JavaFile {
     sc.package = package.clone();
     sc.imports = imports.clone();
     let members = parse_scope(&mut sc, chars.len());
-    JavaFile { classes: members.classes, package, imports }
+    JavaFile { path: String::new(), classes: members.classes, package, imports }
 }
 
 fn header_info(s: &[char]) -> (String, Vec<String>) {
@@ -425,10 +442,19 @@ fn parse_scope(sc: &mut Scanner, end: usize) -> Members {
                             fields: inner.fields,
                             methods: inner.methods,
                             enum_values: Vec::new(),
+                            enum_consts: Vec::new(),
+                            enum_ctor: Vec::new(),
                             line: header.line,
                         });
                     } else if kind == "enum" {
                         let body = sc.block_text();
+                        let (consts, rest) = enum_body(&body);
+                        let rest_chars: Vec<char> = rest.chars().collect();
+                        let mut sub = Scanner::new(&rest_chars);
+                        sub.package = sc.package.clone();
+                        sub.imports = sc.imports.clone();
+                        let inner = parse_scope(&mut sub, rest_chars.len());
+                        let enum_ctor = enum_ctor_fields(&rest, &name, &inner.fields);
                         out.classes.push(JavaClass {
                             name,
                             package: sc.package.clone(),
@@ -436,9 +462,11 @@ fn parse_scope(sc: &mut Scanner, end: usize) -> Members {
                             imports: sc.imports.clone(),
                             anns,
                             doc,
-                            fields: Vec::new(),
-                            methods: Vec::new(),
-                            enum_values: enum_constants(&body),
+                            fields: inner.fields,
+                            methods: inner.methods,
+                            enum_values: consts.iter().map(|c| c.name.clone()).collect(),
+                            enum_consts: consts,
+                            enum_ctor,
                             line: header.line,
                         });
                     } else {
@@ -479,10 +507,15 @@ fn parse_scope(sc: &mut Scanner, end: usize) -> Members {
                     }
                 } else if let Some((ty, name)) = field_decl(&text) {
                     if !has_modifier(&text, "static") {
+                        let mut tags = doc.tags.clone();
+                        if doc.deprecated {
+                            tags.entry("deprecated".into()).or_default();
+                        }
                         out.fields.push(JavaField {
                             name,
                             ty,
                             doc: doc.summary.clone(),
+                            tags,
                             anns,
                             line: header.line,
                         });
@@ -572,26 +605,158 @@ fn is_modifier(w: &str) -> bool {
     MODIFIERS.contains(&w)
 }
 
-/// `A, B("x"), @JsonValue C;` -> `["A", "B", "C"]` (methods are ignored).
-fn enum_constants(body: &str) -> Vec<String> {
-    let head = body.split(';').next().unwrap_or("");
-    split_top_level(head, ',')
-        .iter()
-        .filter_map(|part| constant_name(part))
-        .collect()
+/// Splits an enum body into its constants and the members after the first
+/// top-level `;`. Comments are honoured: `/** 管理员 */ ADMIN(1, "管理员"),`.
+fn enum_body(body: &str) -> (Vec<EnumConst>, String) {
+    let chars: Vec<char> = body.chars().collect();
+    let mut consts = Vec::new();
+    let mut buf = String::new();
+    let mut doc = String::new();
+    let mut pending_doc = String::new();
+    let mut depth = 0i32;
+    let mut i = 0usize;
+    let push = |buf: &mut String, doc: &mut String, consts: &mut Vec<EnumConst>| {
+        if let Some(c) = enum_const(buf, doc) {
+            consts.push(c);
+        }
+        buf.clear();
+        doc.clear();
+    };
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        if c == '/' && next == Some('*') {
+            let start = i + 2;
+            let mut j = start;
+            while j + 1 < chars.len() && !(chars[j] == '*' && chars[j + 1] == '/') {
+                j += 1;
+            }
+            let text: String = chars[start..j.min(chars.len())].iter().collect();
+            if text.starts_with('*') && depth == 0 {
+                pending_doc = clean_doc(&text[1..]).summary;
+            }
+            i = (j + 2).min(chars.len());
+            continue;
+        }
+        if c == '/' && next == Some('/') {
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if c == '"' || c == '\'' {
+            buf.push(c);
+            i += 1;
+            while i < chars.len() {
+                buf.push(chars[i]);
+                if chars[i] == '\\' && i + 1 < chars.len() {
+                    i += 1;
+                    buf.push(chars[i]);
+                } else if chars[i] == c {
+                    break;
+                }
+                i += 1;
+            }
+            i += 1;
+            continue;
+        }
+        match c {
+            '(' | '{' | '[' => depth += 1,
+            ')' | '}' | ']' => depth -= 1,
+            ',' if depth == 0 => {
+                push(&mut buf, &mut doc, &mut consts);
+                i += 1;
+                continue;
+            }
+            ';' if depth == 0 => {
+                push(&mut buf, &mut doc, &mut consts);
+                let rest: String = chars[i + 1..].iter().collect();
+                return (consts, rest);
+            }
+            _ => {}
+        }
+        if depth == 0 && !c.is_whitespace() && buf.trim().is_empty() && !pending_doc.is_empty() {
+            doc = std::mem::take(&mut pending_doc);
+        }
+        buf.push(c);
+        i += 1;
+    }
+    push(&mut buf, &mut doc, &mut consts);
+    (consts, String::new())
 }
 
-fn constant_name(raw: &str) -> Option<String> {
+fn enum_const(raw: &str, doc: &str) -> Option<EnumConst> {
     let mut s = raw.trim();
     while s.starts_with('@') {
         s = skip_annotation(s)?;
     }
     let name: String = s.chars().take_while(|c| is_ident(*c)).collect();
     if name.is_empty() {
-        None
-    } else {
-        Some(name)
+        return None;
     }
+    let after = s[name.len()..].trim_start();
+    let args = if after.starts_with('(') {
+        let close = matching_paren(after, 0)?;
+        split_top_level(&after[1..close], ',')
+    } else {
+        Vec::new()
+    };
+    Some(EnumConst { name, args, doc: doc.trim().to_string() })
+}
+
+/// Field assigned by each constructor argument: `this.code = code` maps the
+/// argument to the field. Without an explicit constructor (Lombok
+/// `@AllArgsConstructor`) the instance fields are taken in declaration order.
+fn enum_ctor_fields(rest: &str, enum_name: &str, fields: &[JavaField]) -> Vec<String> {
+    let declared: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
+    let bytes: Vec<char> = rest.chars().collect();
+    let text: String = bytes.iter().collect();
+    let mut search = 0usize;
+    while let Some(pos) = text[search..].find(enum_name) {
+        let at = search + pos;
+        search = at + enum_name.len();
+        let before_ok = text[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !is_ident(c) && c != '.');
+        let after = text[search..].trim_start();
+        if !before_ok || !after.starts_with('(') {
+            continue;
+        }
+        let open = text.len() - after.len();
+        let Some(close) = matching_paren(&text, open) else { continue };
+        let body_start = text[close + 1..].trim_start();
+        if !body_start.starts_with('{') {
+            continue;
+        }
+        let params: Vec<String> = split_top_level(&text[open + 1..close], ',')
+            .iter()
+            .filter_map(|p| p.split_whitespace().last().map(|w| w.to_string()))
+            .collect();
+        let body_open = text.len() - body_start.len();
+        let body_end = text[body_open..].find('}').map(|e| body_open + e).unwrap_or(text.len());
+        let body = &text[body_open..body_end];
+        return params
+            .iter()
+            .map(|param| {
+                for stmt in body.split(';') {
+                    let stmt = stmt.trim().trim_start_matches('{').trim();
+                    if let Some((lhs, rhs)) = stmt.split_once('=') {
+                        let field = lhs.trim().trim_start_matches("this.").trim();
+                        if rhs.trim() == param && declared.iter().any(|d| d == field) {
+                            return field.to_string();
+                        }
+                    }
+                }
+                if declared.iter().any(|d| d == param) {
+                    param.clone()
+                } else {
+                    String::new()
+                }
+            })
+            .collect();
+    }
+    declared
 }
 
 fn skip_annotation(s: &str) -> Option<&str> {

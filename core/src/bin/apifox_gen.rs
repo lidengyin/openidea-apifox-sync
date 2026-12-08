@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use apifox_core::{apifox, openapi, scan_modules};
+use apifox_core::{apifox, openapi};
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -83,48 +83,52 @@ fn main() -> ExitCode {
     }
 
     // `--code-module` scans one module but resolves types against all files.
-    let doc = match &code_module {
-        Some(module) => {
-            let root_path = Path::new(&root);
-            let pairs: Vec<(String, String)> = files
-                .iter()
-                .zip(sources.iter())
-                .map(|(f, text)| {
-                    let rel = f
-                        .strip_prefix(root_path)
-                        .map(|p| p.to_string_lossy().replace('\\', "/"))
-                        .unwrap_or_else(|_| f.to_string_lossy().replace('\\', "/"));
-                    (rel, text.clone())
-                })
-                .collect();
-            scan_modules(&pairs, std::slice::from_ref(module))
-                .into_iter()
-                .next()
-                .expect("one document per module")
-        }
-        None => {
-            let root_path = Path::new(&root);
-            let pairs: Vec<(String, String)> = files
-                .iter()
-                .zip(sources.iter())
-                .map(|(f, text)| {
-                    let rel = f
-                        .strip_prefix(root_path)
-                        .map(|p| p.to_string_lossy().replace('\\', "/"))
-                        .unwrap_or_else(|_| f.to_string_lossy().replace('\\', "/"));
-                    (rel, text.clone())
-                })
-                .collect();
-            apifox_core::scan_project_files(&pairs)
-        }
+    // `.apifox-helper.properties` rules of every module apply, as in the IDE.
+    let root_path = Path::new(&root);
+    let rel_of = |f: &Path| {
+        f.strip_prefix(root_path)
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_else(|_| f.to_string_lossy().replace('\\', "/"))
     };
+    let mut configs: Vec<(String, String)> = Vec::new();
+    for name in apifox_core::rules::CONFIG_FILES {
+        for path in collect_named(root_path, name) {
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                configs.push((rel_of(&path), text));
+            }
+        }
+    }
+    let book = apifox_core::rules::RuleBook::load(&configs, |rel| {
+        std::fs::read_to_string(root_path.join(rel)).ok()
+    });
+    if !book.is_empty() {
+        let (count, skipped) = book.summary();
+        println!("规则：{count} 个配置文件，跳过 {skipped} 条脚本规则（groovy/js）");
+    }
+    let paths: Vec<String> = files.iter().map(|f| rel_of(f)).collect();
+    let texts: std::collections::HashMap<String, String> =
+        paths.iter().cloned().zip(sources.iter().cloned()).collect();
+    let scope = code_module.clone().unwrap_or_default();
+    let doc = apifox_core::scan_modules_scoped_rules(
+        &paths,
+        |rel| texts.get(rel).cloned(),
+        std::slice::from_ref(&scope),
+        &[],
+        &book,
+    )
+    .docs
+    .into_iter()
+    .next()
+    .expect("one document per module");
     if doc.endpoints.is_empty() {
         eprintln!("扫描了 {} 个 Java 文件，未找到 Spring Controller", sources.len());
         return ExitCode::FAILURE;
     }
     println!("扫描 {} 个 Java 文件，得到 {} 个接口：", sources.len(), doc.endpoints.len());
     for ep in &doc.endpoints {
-        println!("  {:<7} {:<40} {}", ep.method, ep.path, ep.summary);
+        let module = if ep.module.is_empty() { String::new() } else { format!("  [module={}]", ep.module) };
+        let folder = ep.folder.as_deref().map(|f| format!("  [folder={f}]")).unwrap_or_default();
+        println!("  {:<7} {:<40} {}{module}{folder}", ep.method, ep.path, ep.summary);
     }
     println!(
         "数据模型 {} 个：{}",
