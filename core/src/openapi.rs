@@ -12,13 +12,28 @@ pub fn render(doc: &ApiDoc) -> String {
     let mut seen_tags: Vec<&str> = Vec::new();
 
     for ep in &doc.endpoints {
-        if !seen_tags.contains(&ep.tag.as_str()) {
-            seen_tags.push(&ep.tag);
-            tags.push(json!({ "name": ep.tag }));
+        // `api.tags` replaces the tag when rules are configured.
+        let ep_tags: Vec<&str> = match &ep.tags {
+            Some(list) => list.iter().map(String::as_str).collect(),
+            None => vec![ep.tag.as_str()],
+        };
+        for tag in &ep_tags {
+            if !seen_tags.contains(tag) {
+                seen_tags.push(tag);
+                tags.push(json!({ "name": tag }));
+            }
         }
         let mut op = Map::new();
-        op.insert("tags".into(), json!([ep.tag]));
+        if !ep_tags.is_empty() {
+            op.insert("tags".into(), json!(ep_tags));
+        }
         op.insert("summary".into(), json!(ep.summary));
+        if let Some(folder) = ep.folder.as_ref().filter(|f| !f.is_empty()) {
+            op.insert("x-apifox-folder".into(), json!(folder));
+        }
+        if let Some(status) = ep.status.as_ref().filter(|s| !s.is_empty()) {
+            op.insert("x-apifox-status".into(), json!(status));
+        }
         if !ep.description.is_empty() {
             op.insert("description".into(), json!(ep.description));
         }
@@ -63,7 +78,13 @@ pub fn render(doc: &ApiDoc) -> String {
 
     let mut schemas = Map::new();
     for (name, ty) in &doc.schemas {
-        schemas.insert(name.clone(), schema_value(ty));
+        let mut value = schema_value(ty);
+        if let (Some(extra), Some(obj)) = (doc.schema_extra.get(name), value.as_object_mut()) {
+            for (k, v) in extra {
+                obj.insert(k.clone(), v.clone());
+            }
+        }
+        schemas.insert(name.clone(), value);
     }
 
     let mut root = Map::new();
@@ -102,6 +123,9 @@ fn param_value(p: &Param) -> Value {
 }
 
 fn default_value(raw: &str, ty: &Ty) -> Value {
+    if let Ty::Values(base, _) = ty {
+        return default_value(raw, base);
+    }
     match ty {
         Ty::Integer | Ty::Long => raw.parse::<i64>().map(Value::from).unwrap_or_else(|_| json!(raw)),
         Ty::Number => raw.parse::<f64>().map(Value::from).unwrap_or_else(|_| json!(raw)),
@@ -119,6 +143,10 @@ pub fn example_value(ty: &Ty) -> Option<Value> {
         Ty::Boolean => json!(true),
         Ty::Binary => json!("file"),
         Ty::Enum(values) => json!(values.first().cloned().unwrap_or_default()),
+        Ty::Values(base, items) => match items.first() {
+            Some((v, _)) => default_value(v, base),
+            None => return example_value(base),
+        },
         Ty::Array(inner) => json!([example_value(inner).unwrap_or(Value::Null)]),
         Ty::Object(fields) => {
             let mut obj = Map::new();
@@ -142,6 +170,27 @@ pub fn schema_value(ty: &Ty) -> Value {
         Ty::Array(inner) => json!({ "type": "array", "items": schema_value(inner) }),
         Ty::Ref(name) => json!({ "$ref": format!("#/components/schemas/{name}") }),
         Ty::Enum(values) => json!({ "type": "string", "enum": values }),
+        Ty::Values(base, items) => {
+            let mut v = schema_value(base);
+            if let Some(obj) = v.as_object_mut() {
+                obj.insert(
+                    "enum".into(),
+                    Value::Array(items.iter().map(|(value, _)| default_value(value, base)).collect()),
+                );
+                obj.insert(
+                    "x-apifox-enum".into(),
+                    Value::Array(
+                        items
+                            .iter()
+                            .map(|(value, desc)| {
+                                json!({ "value": default_value(value, base), "name": "", "description": desc })
+                            })
+                            .collect(),
+                    ),
+                );
+            }
+            v
+        }
         Ty::Object(fields) => object_value(fields),
         Ty::Any => json!({}),
     }
@@ -182,6 +231,12 @@ fn object_value(fields: &[Field]) -> Value {
                 }
                 if !f.example.is_empty() {
                     obj.insert("example".into(), default_value(&f.example, &f.ty));
+                }
+                if let Some(d) = &f.default {
+                    obj.insert("default".into(), default_value(d, &f.ty));
+                }
+                for (k, v) in &f.extra {
+                    obj.insert(k.clone(), v.clone());
                 }
             }
         }

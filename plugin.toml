@@ -1,8 +1,71 @@
 id = "lidengyin.apifox-sync"
 name = "Apifox Sync"
-version = "0.11.3"
+version = "0.14.9"
 description = "读取项目里的 Spring Controller 源码，生成 OpenAPI 3.0 并同步到 Apifox 项目：无需启动服务、不用 Swagger，按代码模块映射项目/分支/模块/目录，同步后给出每个模块的导入结果统计。"
 change-notes = """
+0.14.9
+- 修复：上传报 operation timed out。每批在一次插件调用里完成，普通调用只有 5 秒，HTTP 请求的超时被压到剩余时间（约 4 秒），Apifox 导入稍慢就被中断；现在每批开启一个后台任务（状态栏显示「Apifox 上传 第 n/N 批」），调用预算变为 60 秒，请求超时恢复为 60 秒。
+
+0.14.8
+- 每次上传只弹出一次气球：开始时不再弹出；上传中在 IDE 底部状态栏显示进度（Apifox 上传 ▰▰▱▱ 2/4 批，悬停看已发送接口数与新建/更新/失败，点击打开接口预览），接口预览底部同步显示进度。
+- 结束时一个气球：成功为信息气球（自动消失）；有失败、Apifox 未导入或上传中断时为错误气球（按 IDE 规则保留到手动关闭），逐条列出错误（最多 8 条，其余见 IDE 日志）。
+
+0.14.7
+- 编辑器行号旁类似书签的定位按钮改用 Apifox 官方样式图标（粉红渐变六边形）；点击仍只跳转到接口预览中对应的接口。
+
+0.14.6
+- 上传不再打开「输出」面板：开始和结束时在 IDE 右下角弹出提示（信息/警告级别，按 IDE 规则自动消失），结束提示附合计与最多 3 条问题；接口预览底部状态栏显示同步合计。每批明细写入 IDE 日志。
+- 插件图标和右侧「接口预览」按钮图标改为参照 Apifox 官方图标的样式。
+
+0.14.5
+- 编辑器行号旁的定位按钮换回原上传按钮的图标；点击仍只跳转到接口预览中对应的接口，不上传。
+
+0.14.4
+- 接口预览：每个接口行最前面固定一个「跳转到代码」按钮（双击行、Enter 仍可跳转），右键菜单去掉「跳转到代码」。
+- 接口预览：新增复制——选中行按 ⌘C / Ctrl+C 复制接口路径（目录、模块复制名称）；右键可复制路径、名称、「方法 路径」。需要可选权限「剪贴板」。
+- 编辑器行号旁的「定位」按钮保留：点击跳到接口预览中对应的接口，不上传。
+
+0.14.3
+- 编辑器行号槽只保留「在接口预览中定位」按钮，点击不再上传。
+- 上传时有模块没有绑定，会打开「绑定 Apifox 项目」对话框并选好该模块；在不能弹出对话框的后台步骤中改为带「绑定 Apifox 项目」按钮的通知。项目里一个绑定都没有时，不等扫描直接打开对话框。
+- 设置页去掉「映射」（IDE 设置有全局层，插件无法隐藏）；绑定只按项目保存在插件中。对话框列出当前项目全部已绑定模块，可修改、解除绑定。
+- 设置页「连接」改名「常规」，包含服务器地址和上传选项（覆盖策略、参数命名、覆盖时更新目录）。
+
+0.14.2
+- 「接口预览」移到右侧，替换「Apifox ID 查询」视图（绑定对话框已能直接选择项目、分支、模块、目录）。
+- 设置 › 映射：表格只保留绑定目标（启用、源代码模块、规则 module、项目/分支/模块 ID、接口/模型目录 ID）；接口覆盖策略、数据模型覆盖策略、参数命名、覆盖时更新目录改为「公共选项」，所有绑定共用。
+- 绑定对话框的「模块」增加「(默认模块)」并作为默认选项（导入请求不带 moduleId，与 0.11 一致）；分支、模块、目录下拉显示 ID。
+- 上传时 Apifox 返回「新建/更新/忽略/失败」全为 0，在输出面板标出并附上请求选项和 Apifox 原始响应。
+- 去掉可选权限「剪贴板」（只有 ID 查询的「复制 ID」使用）。
+
+0.14.1
+- 修复：大项目（上千个 Controller）打开接口面板时插件超出 IDE 单次调用的 CPU 预算被反复重启，面板和绑定对话框的模块列表都是空的。现在先用 IDE 的文本搜索找出 Controller 文件，再分批解析（每批一次调用，只解析 Controller，不解析模型类型），边扫边显示，标题显示扫描进度。
+- 上传改为按绑定、每 80 个 Controller 文件一批，在后台逐批解析模型类型并导入，每批结果实时写入「输出」面板。
+- 绑定对话框的「源代码模块」直接读取 pom.xml / settings.gradle，不再等待扫描。
+- 修复：context-path 会被套用到其他模块的接口上；现在只对配置文件所在模块内的接口生效。
+- 接口面板标题改为「接口预览」；去掉「检查变更」（需要一次解析全部类型，大项目无法在预算内完成）。
+
+0.14.0
+- 左侧「Apifox 接口」面板改为：接口数 › 模块（代码模块或规则 module）› 控制器 › 目录 › 接口，列出扫描到的全部接口，不再按 Apifox 项目分组；接口行显示请求方法和路径列；工具栏：刷新、搜索、全部展开、全部折叠、上传选中、绑定、设置；右键可上传、跳转到代码、绑定；支持键盘导航。
+- 新增「绑定 Apifox 项目」对话框：左侧团队 › 项目（可搜索、刷新），右侧源代码模块、分支/版本、模块、指定上传目录。上传时模块没有绑定会自动打开它。
+- 绑定保存在插件存储；设置页「映射」表格保留为备用（对话框没有绑定的模块才使用）。
+- 导入结果改为实时写入「输出」面板的 Apifox Sync 标签，每个绑定完成即输出；去掉右侧「导入结果」视图。
+
+0.13.0
+- 配置移到 设置 › 插件 › Apifox Sync：「连接」页（服务器地址、设置访问令牌、测试连接）和「映射」页（源代码模块 / 规则 module → 项目、分支、模块、目录 ID、覆盖策略、参数命名）。
+- 左侧新增「Apifox 接口」预览树：映射 › 目录 › 接口；双击接口跳到代码；右键或工具栏「上传选中」可上传单个接口、整个目录或整个映射；「上传全部」「检查变更」。
+- 编辑器行号槽：每个接口方法有「定位」与「上传」两个按钮，定位会展开左侧树并标记该接口。
+- 右侧新增「Apifox ID 查询」：团队 › 项目 › 分支 › 模块 › 目录，选中后「复制 ID」填到映射表。
+- 上传时代码所在模块没有绑定 Apifox 项目，会提示并自动打开映射设置页。
+- 0.12.0 在插件内保存的映射、.apifox-sync.json 仍可读取（映射设置为空时），建议迁移到设置页。
+
+0.12.0
+- 兼容 Apifox Helper 官方规则：读取各模块（及上级目录）的 .apifox-helper.properties / .apifox-uploader.config，就近优先。
+- 规则语法：#tag、@注解、@注解#属性、! 取反、字面量、key[filter]=value、${变量}、行尾反斜杠续行、``` 多行、properties.additional（含 application.yml）、旧版规则名。groovy:/js: 脚本规则不执行，跳过数量显示在导入结果中。
+- 支持的规则：ignore、module、folder.name（x-apifox-folder，默认取 Controller 注释标题）、class.prefix.path、api.name、api.tags（+api.tags.delimiter）、api.status、method.description、method.default.http.method、method.defaultContentType、method.additional.header/param、method.return（@response，R 等包装仍去除）、method.return.body.type、path.multi、param.ignore/required/defaultValue/description/type、field.name/ignore/required/description/defaultValue/example/mock/order、field.schema.*（title/min.length/max.length/format/pattern/const/read.only/write.only）、enum.use.custom/by.type/ordinal/name（@see 枚举，x-apifox-enum）、json.rule.convert、json.rule.enum.convert、json.rule.class.description、auto.format.url、http.timeOut。
+- module 按官方语义：映射行新增「规则 module」，module 值匹配的接口导入该行的项目/分支/模块；未被认领的接口仍按源代码模块导入。
+- 没有规则配置文件的项目，导出结果与 0.11.3 一致。
+
 0.11.3
 - 修复：手动修改项目 ID 再保存时，会沿用上一个项目的分支/模块/目录 ID（保存时先赋值后比较，project_unchanged 恒为真）。现在先与保存前的项目比较；项目变更会清空并重新拉取该项目的分支、模块与目录，校验通过才写入，拉取失败则拒绝保存而不是写入旧目标。
 
@@ -22,16 +85,19 @@ homepage = "https://github.com/lidengyin/openidea-apifox-sync"
 license = "MIT"
 categories = ["frameworks", "tools"]
 icon = "icon.svg"
-# Built with openidea-plugin 0.1.46 (plugin API 1.9); storage/secrets/net/http
-# would also run on 1.4, but the manifest states the API the component was
-# built for so older IDEs get an older package instead of a load error.
-engines.openidea = "^1.9"
+# Built with openidea-plugin 0.1.58: settings pages (1.3), gutter actions (1.4)
+# dialogs (1.18), `host::open_settings` (1.19) and timers (1.21).
+engines.openidea = "^1.21"
 # Built by `openidea-plugin build`; loaded the first time a command runs.
 wasm = "dist/plugin.wasm"
 
 # Everything the code may do. The user approves this list at install time.
 [capabilities]
 required = ["project.read", "project.write", "storage", "secrets", "net:api.apifox.com", "net:ask"]
+optional = ["clipboard"]
+
+[capabilities.reasons]
+"clipboard" = "「接口预览」里复制接口路径、名称（⌘C / Ctrl+C 或右键菜单）。"
 
 # The Apifox personal access token. It lives in the OS keychain; the plugin
 # never reads it — requests carry `{{secret:apifox_token}}` and the host fills
@@ -41,9 +107,45 @@ name = "apifox_token"
 label = "Apifox 访问令牌"
 description = "Apifox → 账号设置 → API 访问令牌（请求以 Bearer 发送）。"
 
+# ---------- commands ----------
 [[contributes.commands]]
 id = "sync-apifox"
 title = "Apifox Sync: 同步接口到 Apifox"
+category = "Apifox Sync"
+
+[[contributes.commands]]
+id = "reveal-endpoint"
+title = "在接口预览中定位"
+category = "Apifox Sync"
+
+[[contributes.commands]]
+id = "show-endpoints"
+title = "Apifox Sync: 打开接口预览"
+category = "Apifox Sync"
+
+[[contributes.commands]]
+id = "refresh-endpoints"
+title = "Apifox Sync: 刷新接口预览"
+category = "Apifox Sync"
+
+[[contributes.commands]]
+id = "open-binding"
+title = "Apifox Sync: 绑定 Apifox 项目"
+category = "Apifox Sync"
+
+[[contributes.commands]]
+id = "open-settings"
+title = "Apifox Sync: 打开设置"
+category = "Apifox Sync"
+
+[[contributes.commands]]
+id = "test-connection"
+title = "Apifox Sync: 测试连接"
+category = "Apifox Sync"
+
+[[contributes.commands]]
+id = "configure-apifox"
+title = "Apifox Sync: 设置访问令牌"
 category = "Apifox Sync"
 
 [[contributes.commands]]
@@ -61,41 +163,72 @@ id = "export-openapi"
 title = "Apifox Sync: 导出 OpenAPI JSON"
 category = "Apifox Sync"
 
-[[contributes.commands]]
-id = "configure-apifox"
-title = "Apifox Sync: 配置项目 ID / 访问令牌"
-category = "Apifox Sync"
-
-# The settings page (server / token / project / branch / module / mapping table)
-# shows up as a tool window on the right, like ApifoxHelper's settings tab.
+# ---------- views ----------
+# Endpoint panel on the right (a page of the package; it draws its own toolbar).
 [[contributes.views]]
-id = "settings"
+id = "endpoints"
+title = "接口预览"
+icon = "icon.svg"
+location = "right"
+web = "web/endpoints.html"
+header = "none"
+
+[[contributes.dialogs]]
+id = "bind"
+title = "绑定 Apifox 项目"
+web = "web/bind.html"
+width = 880
+height = 600
+
+# ---------- settings ----------
+[contributes.settings]
 title = "Apifox Sync"
-icon = "icon.svg"
-location = "right"
-group = "apifox"
 
-# The mapping table gets its own tab: a view body is a single Form or Table.
-[[contributes.views]]
-id = "mapping"
-title = "映射"
-icon = "icon.svg"
-location = "right"
-group = "apifox"
+[[contributes.settings.pages]]
+id = "connection"
+title = "常规"
+schema = "settings/connection.json"
 
-# Upload result: the per-module import report the reference plugin prints into
-# its console (project/branch/module/folders + created/updated/ignored/failed).
-[[contributes.views]]
-id = "report"
-title = "导入结果"
-icon = "icon.svg"
-location = "right"
-group = "apifox"
+[[contributes.settings.pages.actions]]
+title = "设置访问令牌"
+command = "configure-apifox"
 
+[[contributes.settings.pages.actions]]
+title = "测试连接"
+command = "test-connection"
+
+[[contributes.settings.pages.actions]]
+title = "绑定 Apifox 项目"
+command = "open-binding"
+
+[[contributes.settings.pages.actions]]
+title = "打开接口预览"
+command = "show-endpoints"
+
+# ---------- editor gutter ----------
+[[contributes.providers]]
+kinds = ["gutter-actions"]
+languages = ["java"]
+
+[[contributes.markerIcons]]
+id = "apifox-locate"
+icon = "icons/locate.svg"
+
+# ---------- menus ----------
 # Right-click a controller file or folder in the Project view.
 [[contributes.menus]]
 menu = "projectView.context"
 command = "sync-apifox"
+submenu = "Apifox Sync"
+
+[[contributes.menus]]
+menu = "projectView.context"
+command = "show-endpoints"
+submenu = "Apifox Sync"
+
+[[contributes.menus]]
+menu = "projectView.context"
+command = "open-binding"
 submenu = "Apifox Sync"
 
 [[contributes.menus]]
@@ -111,9 +244,4 @@ submenu = "Apifox Sync"
 [[contributes.menus]]
 menu = "projectView.context"
 command = "export-openapi"
-submenu = "Apifox Sync"
-
-[[contributes.menus]]
-menu = "projectView.context"
-command = "configure-apifox"
 submenu = "Apifox Sync"

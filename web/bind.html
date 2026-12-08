@@ -1,0 +1,380 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { display: flex; flex-direction: column; color: var(--openidea-fg); font-family: var(--openidea-font-ui, system-ui); font-size: var(--openidea-font-size, 13px); background: var(--openidea-bg); }
+  svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+  .main { flex: 1; display: flex; gap: 12px; padding: 12px 12px 0; min-height: 0; }
+  .left { flex: 0 0 300px; display: flex; flex-direction: column; min-height: 0; }
+  .right { flex: 1; border: 1px solid var(--openidea-border); border-radius: 4px; padding: 6px 14px 14px; overflow: auto; min-width: 0; }
+  .title { display: flex; align-items: center; justify-content: space-between; color: var(--openidea-fg-muted); margin-bottom: 8px; }
+  .link { color: var(--openidea-link); cursor: pointer; display: inline-flex; align-items: center; gap: 3px; background: none; border: 0; font: inherit; padding: 0; }
+  .link:hover { text-decoration: underline; }
+  .link svg { width: 14px; height: 14px; }
+  input[type=text] { box-sizing: border-box; width: 100%; background: var(--openidea-bg-input); color: var(--openidea-fg); border: 1px solid var(--openidea-border); border-radius: 4px; padding: 4px 8px; font: inherit; outline: none; }
+  input[type=text]:focus, select:focus { border-color: var(--openidea-focus-ring); box-shadow: 0 0 0 1px var(--openidea-focus-ring); }
+  .searchbox { position: relative; margin-bottom: 8px; }
+  .searchbox svg { position: absolute; left: 7px; top: 50%; transform: translateY(-50%); color: var(--openidea-fg-muted); }
+  .searchbox input { padding-left: 28px; }
+  .tree { flex: 1; overflow: auto; border: 1px solid var(--openidea-border); border-radius: 4px; padding: 2px 0; user-select: none; }
+  .node { display: flex; align-items: center; height: 24px; padding-right: 8px; white-space: nowrap; cursor: default; }
+  .node:hover { background: var(--openidea-bg-hover); }
+  .node.sel { background: var(--openidea-bg-selected); }
+  .node .tw { width: 18px; display: inline-flex; justify-content: center; color: var(--openidea-fg-muted); }
+  .node .tw svg { width: 12px; height: 12px; }
+  .node .ic { display: inline-flex; margin-right: 5px; color: var(--openidea-fg-muted); }
+  .node .ic .badge { fill: var(--openidea-info, #3d7fff); stroke: none; }
+  .muted { color: var(--openidea-fg-muted); }
+  .msg { padding: 10px; color: var(--openidea-fg-muted); line-height: 1.6; }
+  .msg.err { color: var(--openidea-danger); }
+  .sec { display: flex; align-items: center; gap: 8px; margin: 12px 0 14px; font-size: 1.05em; }
+  .sec::after { content: ""; flex: 1; height: 1px; background: var(--openidea-border); order: 1; }
+  .sec .link { order: 2; }
+  .field { display: grid; grid-template-columns: 100px 1fr; align-items: center; gap: 8px; margin: 10px 0 10px 18px; }
+  .field label { color: var(--openidea-fg); }
+  select { width: 100%; max-width: 360px; background: var(--openidea-bg-input); color: var(--openidea-fg); border: 1px solid var(--openidea-border); border-radius: 4px; padding: 4px 6px; font: inherit; outline: none; }
+  select:disabled { opacity: .6; }
+  .combo { position: relative; max-width: 360px; }
+  .combo input { padding-right: 30px; }
+  .combo .drop { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 26px; border: 0; border-left: 1px solid var(--openidea-border); background: none; color: var(--openidea-fg-muted); display: flex; align-items: center; justify-content: center; border-radius: 0 4px 4px 0; }
+  .list { position: absolute; left: 0; right: 0; top: calc(100% + 3px); z-index: 5; background: var(--openidea-bg-elevated); border: 1px solid var(--openidea-border); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); max-height: 260px; overflow: auto; padding: 3px; display: none; }
+  .list.on { display: block; }
+  .opt { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 4px; white-space: nowrap; }
+  .opt:hover, .opt.act { background: var(--openidea-bg-selected); }
+  .opt .ic .badge { fill: var(--openidea-info, #3d7fff); stroke: none; }
+  .opt .tag { margin-left: auto; color: var(--openidea-fg-muted); font-size: .9em; padding-left: 12px; }
+  .check { display: flex; align-items: center; gap: 10px; margin: 18px 0 8px; }
+  .check input { width: 16px; height: 16px; margin: 0; }
+  .note { color: var(--openidea-fg-muted); line-height: 1.6; margin-top: 10px; }
+  .current { margin: 6px 0 0 18px; color: var(--openidea-fg-muted); }
+  .bound { margin: 8px 0 0 18px; }
+  .bound .row { display: grid; grid-template-columns: minmax(90px, 30%) 1fr; gap: 10px; padding: 3px 6px; border-radius: 4px; cursor: default; }
+  .bound .row:hover { background: var(--openidea-bg-hover); }
+  .bound .row.act { background: var(--openidea-bg-selected); }
+  .bound .row span:last-child { color: var(--openidea-fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn.danger { color: var(--openidea-danger); }
+  .foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 12px; }
+  .foot .err { margin-right: auto; color: var(--openidea-danger); }
+  .btn { min-width: 76px; padding: 5px 14px; border-radius: 5px; border: 1px solid var(--openidea-border); background: var(--openidea-bg-elevated); color: var(--openidea-fg); font: inherit; }
+  .btn.primary { background: var(--openidea-accent); color: var(--openidea-fg-on-accent); border-color: var(--openidea-accent); }
+  .btn:disabled { opacity: .5; }
+  .btn:focus-visible { outline: 2px solid var(--openidea-focus-ring); outline-offset: 1px; }
+</style>
+</head>
+<body>
+<div class="main">
+  <div class="left">
+    <div class="title"><span>选择 Apifox 项目：</span><button class="link" id="reloadProjects"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M12.5 1.8v2.7H9.8"/></svg>刷新</button></div>
+    <div class="searchbox"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 14 14"/></svg><input type="text" id="q" spellcheck="false" autofocus></div>
+    <div class="tree" id="tree"><div class="msg">正在读取团队和项目…</div></div>
+  </div>
+  <div class="right">
+    <div class="sec">源代码</div>
+    <div class="field">
+      <label>模块：</label>
+      <div class="combo" id="combo">
+        <input type="text" id="group" spellcheck="false" autocomplete="off" placeholder="选择源代码模块">
+        <button class="drop" id="drop" tabindex="-1"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
+        <div class="list" id="groups"></div>
+      </div>
+    </div>
+    <div class="current" id="current"></div>
+    <div class="sec">Apifox <button class="link" id="reloadApifox"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M12.5 1.8v2.7H9.8"/></svg>刷新</button></div>
+    <div class="field"><label>项目：</label><span id="project" class="muted">（在左侧选择）</span></div>
+    <div class="field"><label>分支/版本：</label><select id="branch" disabled></select></div>
+    <div class="field"><label>模块：</label><select id="module" disabled></select></div>
+    <div class="check"><label for="useFolder">指定上传目录：</label><input type="checkbox" id="useFolder"><span class="muted" id="folderHint">（默认根目录）</span></div>
+    <div class="field" id="folderRow" style="display:none"><label>目录：</label><select id="folder"></select></div>
+    <div class="note">不建议指定上传目录，推荐使用 Apifox 的模块来对应源代码的模块。<br>非主分支只能上传到根目录。</div>
+    <div class="sec">当前项目已绑定 <span class="muted" id="boundCount"></span></div>
+    <div class="bound" id="bound"></div>
+  </div>
+</div>
+<div class="foot"><span class="err" id="err"></span><button class="btn danger" id="unbind" style="display:none">解除绑定</button><button class="btn" id="cancel">取消</button><button class="btn primary" id="ok" disabled>确定</button></div>
+
+<script>
+const ICON = {
+  chevR: '<svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg>',
+  chevD: '<svg viewBox="0 0 16 16"><path d="M3.5 6 8 10.5 12.5 6"/></svg>',
+  team: '<svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.3"/><path d="M1.8 13c.4-2.4 2.1-3.7 4.2-3.7s3.8 1.3 4.2 3.7z"/><path d="M10.3 3.4a2.2 2.2 0 1 1 .6 4.2"/><path d="M12 9.6c1.3.4 2.1 1.6 2.3 3.4h-2"/></svg>',
+  project: '<svg viewBox="0 0 16 16"><path d="M1.5 4v8.5h6.5"/><path d="M1.5 4h4.5l1.5 1.5h7v3"/><rect class="badge" x="10" y="10" width="2.2" height="2.2"/><rect class="badge" x="12.8" y="10" width="2.2" height="2.2"/><rect class="badge" x="10" y="12.8" width="2.2" height="2.2"/><rect class="badge" x="12.8" y="12.8" width="2.2" height="2.2"/></svg>',
+  module: '<svg viewBox="0 0 16 16"><path d="M1.5 4v8.5h7"/><path d="M1.5 4h4.5l1.5 1.5h7v3"/><rect class="badge" x="9" y="9" width="6" height="6" rx="1.5"/></svg>',
+  rule: '<svg viewBox="0 0 16 16"><path d="M2 2.5h5.5L14 9l-5 5-6.5-6.5z"/><circle cx="5.2" cy="5.7" r="1"/></svg>',
+};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const send = (m) => openidea.postMessage(JSON.stringify(m));
+
+const S = {
+  groups: [], group: null,            // selected group object
+  teams: null, open: new Set(),       // project tree
+  project: null,                      // {id, name}
+  branches: [], modules: [], folders: [],
+  want: null,                         // binding to restore {branchId, moduleId, endpointFolderId}
+};
+
+/* ---------- 源代码模块 combobox ---------- */
+function groupLabel(g) { return g ? g.name : ''; }
+function renderGroups(filter) {
+  const q = (filter || '').trim().toLowerCase();
+  const list = S.groups.filter((g) => !q || g.name.toLowerCase().includes(q) || (g.path || '').toLowerCase().includes(q));
+  $('groups').innerHTML = list.length ? list.map((g) =>
+    '<div class="opt' + (S.group && S.group.key === g.key ? ' act' : '') + '" data-k="' + esc(g.key) + '"><span class="ic">' +
+    (g.kind === 'rule' ? ICON.rule : ICON.module) + '</span>' + esc(g.name) +
+    '<span class="tag">' + [g.kind === 'rule' ? 'module 规则' : (g.path || '根目录'), typeof g.count === 'number' ? g.count + ' 个接口' : '', g.binding ? '已绑定' : ''].filter(Boolean).join(' · ') + '</span></div>').join('')
+    : '<div class="msg">没有匹配的模块</div>';
+}
+function showGroups(on) { $('groups').classList.toggle('on', on); if (on) renderGroups($('group').value === groupLabel(S.group) ? '' : $('group').value); }
+$('drop').onclick = (e) => { e.preventDefault(); showGroups(!$('groups').classList.contains('on')); $('group').focus(); };
+$('group').addEventListener('focus', () => showGroups(true));
+$('group').addEventListener('input', () => { $('groups').classList.add('on'); renderGroups($('group').value); });
+$('group').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const first = $('groups').querySelector('.opt');
+    if (first) pickGroup(first.dataset.k);
+    e.preventDefault();
+  } else if (e.key === 'Escape' && $('groups').classList.contains('on')) {
+    e.preventDefault(); showGroups(false); $('group').value = groupLabel(S.group);
+  }
+});
+$('groups').addEventListener('mousedown', (e) => {
+  const o = e.target.closest('.opt');
+  if (o) { e.preventDefault(); pickGroup(o.dataset.k); }
+});
+document.addEventListener('mousedown', (e) => {
+  if (!$('combo').contains(e.target)) { showGroups(false); $('group').value = groupLabel(S.group); }
+});
+
+function target(b) {
+  return (b.projectName || '项目') + ' (' + b.projectId + ') · ' + (b.branchName || '主分支') + ' · ' + (b.moduleName || '默认模块') + ' · ' + (b.endpointFolderName || (b.endpointFolderId ? '目录 #' + b.endpointFolderId : '根目录'));
+}
+function renderBound() {
+  const list = S.groups.filter((g) => g.binding);
+  $('boundCount').textContent = '（' + list.length + '）';
+  $('bound').innerHTML = list.length
+    ? list.map((g) => '<div class="row' + (S.group && S.group.key === g.key ? ' act' : '') + '" data-k="' + esc(g.key) + '"><span>' + esc(g.name) + '</span><span title="' + esc(target(g.binding)) + '">' + esc(target(g.binding)) + '</span></div>').join('')
+    : '<div class="muted">还没有绑定。选择上方的源代码模块和 Apifox 项目后点「确定」。</div>';
+  const unbind = $('unbind');
+  unbind.style.display = S.group && S.group.binding ? '' : 'none';
+  unbind.textContent = '解除绑定';
+  unbind.dataset.armed = '';
+}
+$('bound').addEventListener('click', (e) => { const r = e.target.closest('.row'); if (r) pickGroup(r.dataset.k); });
+$('unbind').onclick = () => {
+  const b = $('unbind');
+  if (!S.group || !S.group.binding) return;
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '再点一次确认解除「' + S.group.name + '」'; return; }
+  send({ t: 'unbind', key: S.group.key });
+};
+
+function pickGroup(key) {
+  const g = S.groups.find((x) => x.key === key);
+  if (!g) return;
+  S.group = g;
+  $('group').value = g.name;
+  showGroups(false);
+  const b = g.binding;
+  renderBound();
+  $('current').textContent = b
+    ? '当前绑定：' + target(b)
+    : (g.kind === 'rule' ? '规则 module「' + g.name + '」' : '代码模块 ' + (g.path || '（项目根目录）')) + '，尚未绑定';
+  if (b) {
+    S.want = { branchId: b.branchId, moduleId: b.moduleId, folderId: b.endpointFolderId };
+    choose({ id: Number(b.projectId), name: b.projectName || '' });
+  }
+  validate();
+}
+
+/* ---------- project tree ---------- */
+function renderTree() {
+  const box = $('tree');
+  if (!S.teams) return;
+  const q = $('q').value.trim().toLowerCase();
+  const html = [];
+  for (const t of S.teams) {
+    const projects = (t.projects || []).filter((p) => !q || p.name.toLowerCase().includes(q) || String(p.id).includes(q));
+    if (q && !projects.length && !t.name.toLowerCase().includes(q)) continue;
+    const open = q ? true : S.open.has(t.id);
+    html.push('<div class="node" data-team="' + t.id + '"><span class="tw">' + (open ? ICON.chevD : ICON.chevR) + '</span><span class="ic">' + ICON.team + '</span>' + esc(t.name) + '</div>');
+    if (!open) continue;
+    if (t.error) html.push('<div class="msg err" style="padding-left:40px">读取失败：' + esc(t.error) + '</div>');
+    for (const p of projects) {
+      const sel = S.project && S.project.id === p.id ? ' sel' : '';
+      html.push('<div class="node' + sel + '" data-project="' + p.id + '" style="padding-left:22px"><span class="tw"></span><span class="ic">' + ICON.project + '</span>' + esc(p.name) + '&nbsp;<span class="muted">(' + p.id + ')</span></div>');
+    }
+  }
+  box.innerHTML = html.join('') || '<div class="msg">' + (q ? '没有匹配的项目' : '没有可访问的团队') + '</div>';
+}
+$('q').addEventListener('input', renderTree);
+$('tree').addEventListener('click', (e) => {
+  const n = e.target.closest('.node');
+  if (!n) return;
+  if (n.dataset.team) {
+    const id = Number(n.dataset.team);
+    S.open.has(id) ? S.open.delete(id) : S.open.add(id);
+    renderTree();
+  } else if (n.dataset.project) {
+    const id = Number(n.dataset.project);
+    const p = S.teams.flatMap((t) => t.projects || []).find((x) => x.id === id);
+    S.want = null;
+    choose(p);
+  }
+});
+function revealProject() {
+  if (!S.project || !S.teams) return;
+  const team = S.teams.find((t) => (t.projects || []).some((p) => p.id === S.project.id));
+  if (team) S.open.add(team.id);
+  renderTree();
+  const el = document.querySelector('.node[data-project="' + S.project.id + '"]');
+  if (el) el.scrollIntoView({ block: 'center' });
+}
+
+function choose(p, reload) {
+  if (!p) return;
+  const known = S.teams && S.teams.flatMap((t) => t.projects || []).find((x) => x.id === p.id);
+  S.project = { id: p.id, name: (known && known.name) || p.name };
+  $('project').textContent = (S.project.name || '项目') + ' (' + S.project.id + ')';
+  $('project').classList.remove('muted');
+  revealProject();
+  setOptions('branch', [], '加载中…');
+  setOptions('module', [], '');
+  S.folders = []; setOptions('folder', [], '');
+  send({ t: 'project', project: p.id, reload: !!reload });
+  validate();
+}
+
+/* ---------- Apifox branch / module / folder ---------- */
+function setOptions(id, items, placeholder) {
+  const sel = $(id);
+  sel.innerHTML = items.length ? items.map((o) => '<option value="' + o.value + '">' + esc(o.label) + '</option>').join('') : '<option value="">' + esc(placeholder || '') + '</option>';
+  sel.disabled = !items.length;
+}
+function branch() { return S.branches.find((b) => String(b.id) === $('branch').value); }
+function apiModule() { return S.modules.find((m) => String(m.id) === $('module').value); }
+function folder() { return S.folders.find((f) => String(f.id) === $('folder').value); }
+
+$('branch').onchange = () => { S.want = null; loadModules(); };
+$('module').onchange = () => { if ($('useFolder').checked) loadFolders(); };
+$('useFolder').onchange = () => { updateFolderRow(); if ($('useFolder').checked) loadFolders(); };
+function loadModules() {
+  const b = branch();
+  if (!S.project || !b) return;
+  setOptions('module', [], '加载中…');
+  send({ t: 'branch', project: S.project.id, branch: b.id, main: b.main });
+  updateFolderRow();
+}
+function loadFolders() {
+  const b = branch();
+  if (!S.project || !b || !b.main) return;
+  setOptions('folder', [], '加载中…');
+  send({ t: 'folders', project: S.project.id, branch: b.id, main: b.main, module: apiModule() ? apiModule().id : 0 });
+}
+function updateFolderRow() {
+  const b = branch();
+  const main = !b || b.main;
+  $('useFolder').disabled = !main;
+  if (!main) $('useFolder').checked = false;
+  $('folderRow').style.display = $('useFolder').checked ? '' : 'none';
+  $('folderHint').textContent = main ? (($('useFolder').checked ? '' : '（默认根目录）')) : '（非主分支只能上传到根目录）';
+}
+$('reloadApifox').onclick = () => { if (S.project) choose(S.project, true); };
+$('reloadProjects').onclick = () => { $('tree').innerHTML = '<div class="msg">正在读取团队和项目…</div>'; send({ t: 'reloadProjects' }); };
+
+/* ---------- OK / Cancel ---------- */
+function validate() {
+  const ok = !!(S.group && S.project && branch());
+  $('ok').disabled = !ok;
+  return ok;
+}
+$('cancel').onclick = () => openidea.dialog.close();
+$('ok').onclick = () => {
+  if (!validate()) return;
+  const b = branch(), m = apiModule(), f = $('useFolder').checked ? folder() : null;
+  $('ok').disabled = true;
+  $('err').textContent = '';
+  send({
+    t: 'save', key: S.group.key, name: S.group.name,
+    projectId: S.project.id, projectName: S.project.name,
+    branchId: b.id, branchName: b.name, branchMain: !!b.main,
+    moduleId: m ? m.id : 0, moduleName: m ? m.name : '',
+    folderId: f ? f.id : 0, folderName: f ? f.path : '',
+  });
+};
+
+openidea.onMessage((raw) => {
+  let m;
+  try { m = JSON.parse(raw); } catch { return; }
+  switch (m.t) {
+    case 'init':
+      S.groups = m.groups || [];
+      if (S.group) S.group = S.groups.find((g) => g.key === S.group.key) || null;
+      renderBound();
+      if (!S.group || m.select) pickGroup(m.select || (S.groups.find((g) => !g.binding && g.count) || S.groups.find((g) => !g.binding) || S.groups[0] || {}).key);
+      break;
+    case 'select':
+      pickGroup(m.key);
+      break;
+    case 'projects':
+      S.teams = m.teams || [];
+      if (S.teams.length === 1) S.open.add(S.teams[0].id);
+      if (S.project) choose(S.project); else renderTree();
+      break;
+    case 'branches': {
+      if (!S.project || m.project !== S.project.id) break;
+      S.branches = m.list || [];
+      setOptions('branch', S.branches.map((b) => ({ value: b.id, label: (b.label || b.name) + (b.main ? '' : '  #' + b.id) })), '没有分支');
+      const want = S.want && S.want.branchId != null ? S.branches.find((b) => b.id === S.want.branchId) : null;
+      const pick = want || S.branches.find((b) => b.main) || S.branches[0];
+      if (pick) $('branch').value = String(pick.id);
+      loadModules();
+      validate();
+      break;
+    }
+    case 'modules': {
+      const b = branch();
+      if (!S.project || m.project !== S.project.id || !b || m.branch !== b.id) break;
+      S.modules = m.list || [];
+      // 「(默认模块)」= no moduleId in the import, as before 0.14.
+      setOptions('module', [{ value: 0, label: '(默认模块)' }].concat(S.modules.map((x) => ({ value: x.id, label: x.name + '  #' + x.id }))), '');
+      const want = S.want && S.want.moduleId ? S.modules.find((x) => x.id === S.want.moduleId) : null;
+      $('module').value = want ? String(want.id) : '0';
+      if (S.want && S.want.folderId && b.main) { $('useFolder').checked = true; updateFolderRow(); }
+      if ($('useFolder').checked) loadFolders();
+      break;
+    }
+    case 'folders': {
+      S.folders = m.list || [];
+      setOptions('folder', S.folders.map((f) => ({ value: f.id, label: f.path + '  #' + f.id })), '没有目录（根目录）');
+      if (S.want && S.want.folderId) {
+        const want = S.folders.find((f) => f.id === S.want.folderId);
+        if (want) $('folder').value = String(want.id);
+      }
+      break;
+    }
+    case 'error':
+      if (m.scope === 'projects') {
+        $('tree').innerHTML = '<div class="msg err">' + esc(m.text) + '</div>' + (m.token ? '<div class="msg"><button class="btn primary" id="token">设置访问令牌</button></div>' : '');
+        if (m.token) $('token').onclick = () => send({ t: 'token' });
+      } else if (m.scope === 'branches') {
+        setOptions('branch', [], '读取失败');
+        $('err').textContent = '读取分支失败：' + m.text;
+      } else if (m.scope === 'modules') {
+        S.modules = [];
+        setOptions('module', [{ value: 0, label: '(默认模块)' }], '');
+        $('err').textContent = '读取模块失败：' + m.text + '（可先用默认模块）';
+      } else {
+        $('err').textContent = m.text;
+        validate();
+      }
+      break;
+    case 'saved':
+      openidea.dialog.close();
+      break;
+  }
+});
+send({ t: 'ready' });
+</script>
+</body>
+</html>

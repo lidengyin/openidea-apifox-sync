@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 
+use serde_json::{Map, Value};
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Ty {
     String,
@@ -18,6 +20,9 @@ pub enum Ty {
     Ref(String),
     /// A Java enum: `{ "type": "string", "enum": [...] }`.
     Enum(Vec<String>),
+    /// Enumerated values of a base type with descriptions (`enum.use.*`,
+    /// `json.rule.enum.convert`): `(value, description)` pairs.
+    Values(Box<Ty>, Vec<(String, String)>),
     /// `{}` — a type we know nothing about
     Any,
 }
@@ -37,6 +42,10 @@ pub struct Field {
     pub format: Option<String>,
     /// `example` from `@Schema` / `@ApiModelProperty`; empty = none.
     pub example: String,
+    /// `default` of the property (`field.defaultValue`).
+    pub default: Option<String>,
+    /// Extra JSON Schema keywords set by rules (`title`, `x-apifox-mock` ...).
+    pub extra: Map<String, Value>,
 }
 
 impl Field {
@@ -54,6 +63,8 @@ impl Field {
             pattern: None,
             format: None,
             example: String::new(),
+            default: None,
+            extra: Map::new(),
         }
     }
 }
@@ -114,6 +125,18 @@ pub struct Endpoint {
     pub deprecated: bool,
     /// 1-based source line of the handler, for IDE navigation.
     pub line: u32,
+    /// Project-relative path of the declaring source file.
+    pub source: String,
+    /// `module` rule: which mapping row (Apifox project) receives the endpoint.
+    pub module: String,
+    /// `folder.name` rule: `x-apifox-folder`; `None` = not written.
+    pub folder: Option<String>,
+    /// `api.tags` rule: replaces `tags` when rules are configured.
+    pub tags: Option<Vec<String>>,
+    /// `api.status` rule: `x-apifox-status`.
+    pub status: Option<String>,
+    /// `class.prefix.path` already applied; the context-path is not added again.
+    pub prefixed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -122,6 +145,8 @@ pub struct ApiDoc {
     pub version: String,
     pub endpoints: Vec<Endpoint>,
     pub schemas: BTreeMap<String, Ty>,
+    /// Extra keywords per schema (`json.rule.class.description`).
+    pub schema_extra: BTreeMap<String, Map<String, Value>>,
 }
 
 impl ApiDoc {
@@ -131,6 +156,7 @@ impl ApiDoc {
             version: "1.0.0".into(),
             endpoints: Vec::new(),
             schemas: BTreeMap::new(),
+            schema_extra: BTreeMap::new(),
         }
     }
 }

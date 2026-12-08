@@ -1,0 +1,436 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { display: flex; flex-direction: column; color: var(--openidea-fg); font-family: var(--openidea-font-ui, system-ui); font-size: var(--openidea-font-size, 13px); user-select: none; }
+  svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+  .bar { display: flex; align-items: center; gap: 2px; padding: 3px var(--openidea-corner-inset-width, 6px) 3px 6px; min-height: var(--openidea-corner-inset-height, 30px); box-sizing: border-box; border-bottom: 1px solid var(--openidea-border); }
+  .bar button { background: none; border: 0; color: var(--openidea-fg); width: 26px; height: 26px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+  .bar button:hover { background: var(--openidea-bg-hover); }
+  .bar button.on { background: var(--openidea-bg-selected); }
+  .bar .sep { width: 1px; height: 16px; background: var(--openidea-border); margin: 0 4px; }
+  .search { display: none; padding: 4px 6px; border-bottom: 1px solid var(--openidea-border); }
+  .search.on { display: block; }
+  .search input { width: 100%; box-sizing: border-box; background: var(--openidea-bg-input); color: var(--openidea-fg); border: 1px solid var(--openidea-border); border-radius: 4px; padding: 3px 6px; font: inherit; outline: none; }
+  .search input:focus { border-color: var(--openidea-focus-ring); }
+  .section { display: flex; align-items: center; gap: 4px; padding: 4px 6px 2px; font-weight: 600; color: var(--openidea-fg-strong); }
+  .section::after { content: ""; flex: 1; height: 1px; background: var(--openidea-border); margin-left: 8px; }
+  .head { display: flex; color: var(--openidea-fg-muted); border-bottom: 1px solid var(--openidea-border); }
+  .head > div { padding: 4px 8px; box-sizing: border-box; }
+  .head .c1 { position: relative; }
+  .grip { position: absolute; right: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 1; }
+  .grip::after { content: ""; position: absolute; left: 3px; top: 3px; bottom: 3px; width: 1px; background: var(--openidea-border); }
+  #tree { flex: 1; overflow: auto; outline: none; }
+  .row { display: flex; align-items: center; height: 24px; white-space: nowrap; }
+  .row:hover { background: var(--openidea-bg-hover); }
+  .row.sel { background: var(--openidea-bg-selected); }
+  #tree:focus .row.sel { box-shadow: inset 2px 0 0 var(--openidea-accent); }
+  .row.flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { 0%, 40% { background: var(--openidea-accent); color: var(--openidea-fg-on-accent); } }
+  .go { flex: 0 0 22px; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--openidea-fg-muted); padding: 0; border-radius: 4px; margin-left: 2px; }
+  .row .go:hover { color: var(--openidea-accent); background: var(--openidea-bg-hover); }
+  .row.sel .go { color: var(--openidea-fg); }
+  .go svg { width: 14px; height: 14px; }
+  .head .go { visibility: hidden; }
+  .c1 { flex: 0 0 var(--w, 52%); max-width: var(--w, 52%); display: flex; align-items: center; overflow: hidden; box-sizing: border-box; }
+  .c2 { flex: 1; overflow: hidden; text-overflow: ellipsis; padding-left: 8px; min-width: 0; }
+  .tw { width: 16px; flex: 0 0 16px; display: inline-flex; justify-content: center; color: var(--openidea-fg-muted); }
+  .tw svg { width: 12px; height: 12px; }
+  .ic { display: inline-flex; margin-right: 5px; color: var(--openidea-fg-muted); }
+  .ic .badge { fill: var(--openidea-info, #3d7fff); stroke: none; }
+  .label { overflow: hidden; text-overflow: ellipsis; }
+  .count { color: var(--openidea-fg-muted); margin-left: 5px; }
+  .m { font: 10px/13px var(--openidea-font-mono, monospace); border: 1px solid currentColor; border-radius: 3px; padding: 0 2px; margin-right: 6px; min-width: 26px; text-align: center; flex: 0 0 auto; }
+  .GET { color: #3fb950; } .POST { color: #e8913a; } .PUT { color: #4b9dff; } .DELETE { color: #f2545b; } .PATCH { color: #b07cf0; } .other { color: var(--openidea-fg-muted); }
+  .status { border-top: 1px solid var(--openidea-border); padding: 3px 8px; color: var(--openidea-fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .menu { position: fixed; z-index: 10; background: var(--openidea-bg-elevated); border: 1px solid var(--openidea-border); border-radius: 6px; padding: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); min-width: 170px; }
+  .menu div { padding: 4px 10px; border-radius: 4px; white-space: nowrap; }
+  .menu div:hover { background: var(--openidea-bg-selected); }
+  .menu .key { float: right; margin-left: 24px; color: var(--openidea-fg-muted); }
+  .menu hr { border: 0; border-top: 1px solid var(--openidea-border); margin: 4px 0; }
+  .empty { padding: 16px; color: var(--openidea-fg-muted); line-height: 1.6; }
+  b.hit { color: var(--openidea-accent); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button id="b-refresh" title="刷新（重新扫描）"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M12.5 1.8v2.7H9.8"/></svg></button>
+  <span class="sep"></span>
+  <button id="b-search" title="搜索"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 14 14"/></svg></button>
+  <span class="sep"></span>
+  <button id="b-expand" title="全部展开"><svg viewBox="0 0 16 16"><path d="M5 6l3-3 3 3"/><path d="M5 10l3 3 3-3"/></svg></button>
+  <span class="sep"></span>
+  <button id="b-collapse" title="全部折叠"><svg viewBox="0 0 16 16"><path d="M5 3l3 3 3-3"/><path d="M5 13l3-3 3 3"/></svg></button>
+  <span class="sep"></span>
+  <button id="b-upload" title="上传选中（接口 / 目录 / 模块）"><svg viewBox="0 0 16 16"><path d="M8 11V2.5"/><path d="M4.5 6 8 2.5 11.5 6"/><path d="M2.5 11v2.5h11V11"/></svg></button>
+  <button id="b-bind" title="绑定 Apifox 项目"><svg viewBox="0 0 16 16"><path d="M6.5 9.5l3-3"/><path d="M7.5 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1"/><path d="M8.5 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"/></svg></button>
+  <button id="b-settings" title="设置（服务器、访问令牌）"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg></button>
+</div>
+<div class="search" id="search"><input id="q" placeholder="按名称、路径、模块或类名过滤" spellcheck="false"></div>
+<div class="section"><svg viewBox="0 0 16 16" style="width:12px;height:12px"><path d="M4 6l4 4 4-4"/></svg>接口</div>
+<div class="head"><span class="go"></span><div class="c1">名称<span class="grip" id="grip"></span></div><div class="c2">路径</div></div>
+<div id="tree" tabindex="0"><div class="empty">正在扫描接口…</div></div>
+<div class="status" id="status"></div>
+
+<script>
+const ICON = {
+  chevR: '<svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg>',
+  chevD: '<svg viewBox="0 0 16 16"><path d="M3.5 6 8 10.5 12.5 6"/></svg>',
+  root: '<svg viewBox="0 0 16 16"><path d="M1.5 4.5v8h13v-7H7.5L6 4H2z" style="fill:var(--openidea-info,#3d7fff);fill-opacity:.25;stroke:var(--openidea-info,#3d7fff)"/></svg>',
+  module: '<svg viewBox="0 0 16 16"><path d="M1.5 4v8.5h7"/><path d="M1.5 4h4.5l1.5 1.5h7v3"/><rect class="badge" x="9" y="9" width="6" height="6" rx="1.5"/></svg>',
+  cls: '<svg viewBox="0 0 16 16"><path d="M1.5 4v8.5h13v-7H7.5L6 4z"/><circle cx="8" cy="9" r="1.6"/></svg>',
+  folder: '<svg viewBox="0 0 16 16"><path d="M1.5 4v8.5h13v-7H7.5L6 4z"/></svg>',
+  code: '<svg viewBox="0 0 16 16"><path d="M5.5 4.5 2 8l3.5 3.5"/><path d="M10.5 4.5 14 8l-3.5 3.5"/><path d="M9 3 7 13"/></svg>',
+};
+const S = { v: 0, eps: [], groups: [], expanded: new Set(['root']), sel: null, filter: '', width: '52%', status: '', progress: null, pendingFocus: null };
+let tree = null;      // root node
+let rows = [];        // visible nodes in order
+const byKey = new Map();
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const send = (m) => openidea.postMessage(JSON.stringify(m));
+// [method, name, path, group, source, folder, line]
+const keyOf = (e) => e[4] + '#' + e[6] + '#' + e[0] + '#' + e[2];
+function classOf(source) {
+  const p = String(source).replace(/\\/g, '/').replace(/\.java$/, '');
+  const at = p.lastIndexOf('/java/');
+  return (at >= 0 ? p.slice(at + 6) : p.slice(p.lastIndexOf('/') + 1)).replace(/\//g, '.');
+}
+
+function child(parent, key, kind, label) {
+  let c = parent.map.get(key);
+  if (!c) {
+    c = { key, kind, label, children: [], map: new Map(), parent, count: 0, eps: [] };
+    parent.map.set(key, c);
+    parent.children.push(c);
+    byKey.set(key, c);
+  }
+  return c;
+}
+
+function matches(e) {
+  if (!S.filter) return true;
+  const q = S.filter;
+  const g = S.groups[e[3]];
+  return [e[1], e[2], classOf(e[4]), g && g.name, e[0]].some((s) => s && String(s).toLowerCase().includes(q));
+}
+
+function build() {
+  byKey.clear();
+  const shown = S.eps.filter(matches);
+  tree = { key: 'root', kind: 'root', label: '', children: [], map: new Map(), parent: null, count: 0, eps: [] };
+  byKey.set('root', tree);
+  for (const e of shown) {
+    const [m, name, path, gi, source, folder, line] = e;
+    const cls = classOf(source);
+    const k = keyOf(e);
+    const group = S.groups[gi] || { key: 'g' + gi, name: '?' };
+    const g = child(tree, 'g:' + group.key, 'module', group.name);
+    g.group = group.key;
+    let p = child(g, g.key + '|' + cls, 'cls', cls);
+    for (const seg of String(folder || '').split('/').filter(Boolean)) p = child(p, p.key + '/' + seg, 'folder', seg);
+    const leaf = { key: 'e:' + k, kind: 'ep', k, source, m, label: name, path, line, parent: p, children: [] };
+    p.children.push(leaf);
+    byKey.set(leaf.key, leaf);
+    for (let n = p; n; n = n.parent) { n.count++; n.eps.push(k); }
+  }
+  const pr = S.progress;
+  tree.label = '接口数: ' + tree.count + (pr && !pr.complete ? '（扫描中 ' + pr.done + '/' + pr.total + '）' : '');
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  (function sort(n) {
+    n.children.sort((a, b) => {
+      if ((a.kind === 'ep') !== (b.kind === 'ep')) return a.kind === 'ep' ? 1 : -1;
+      if (a.kind === 'ep') return a.line - b.line || cmp(a.path, b.path);
+      return cmp(a.label, b.label);
+    });
+    n.children.forEach(sort);
+  })(tree);
+}
+
+function isOpen(n) { return n.kind !== 'ep' && (S.filter ? !S.collapsedInFilter?.has(n.key) : S.expanded.has(n.key)); }
+
+function hl(text) {
+  const t = esc(text);
+  if (!S.filter) return t;
+  const lower = String(text).toLowerCase();
+  const at = lower.indexOf(S.filter);
+  if (at < 0) return t;
+  return esc(text.slice(0, at)) + '<b class="hit">' + esc(text.slice(at, at + S.filter.length)) + '</b>' + esc(text.slice(at + S.filter.length));
+}
+
+function render() {
+  rows = [];
+  const html = [];
+  (function walk(n, depth) {
+    rows.push(n);
+    const open = isOpen(n);
+    const pad = 'padding-left:' + (4 + depth * 16) + 'px';
+    const sel = S.sel === n.key ? ' sel' : '';
+    if (n.kind === 'ep') {
+      const cls = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].includes(n.m) ? n.m : 'other';
+      html.push('<div class="row' + sel + '" data-k="' + esc(n.key) + '"><button class="go" data-go="1" title="跳转到代码（双击行 / Enter）" tabindex="-1">' + ICON.code + '</button><div class="c1" style="' + pad + '"><span class="tw"></span>' +
+        '<span class="m ' + cls + '">' + esc(n.m) + '</span><span class="label" title="' + esc(n.label) + '">' + hl(n.label) +
+        '</span></div><div class="c2" title="' + esc(n.path) + '">' + hl(n.path) + '</div></div>');
+    } else {
+      const icon = ICON[n.kind] || ICON.folder;
+      const count = n.kind === 'root' ? '' : '<span class="count">(' + n.count + ')</span>';
+      html.push('<div class="row' + sel + '" data-k="' + esc(n.key) + '"><span class="go"></span><div class="c1" style="' + pad + '"><span class="tw" data-t="1">' +
+        (n.children.length ? (open ? ICON.chevD : ICON.chevR) : '') + '</span><span class="ic">' + icon + '</span><span class="label" title="' + esc(n.label) + '">' +
+        hl(n.label) + '</span>' + count + '</div><div class="c2"></div></div>');
+    }
+    if (open) n.children.forEach((c) => walk(c, depth + 1));
+  })(tree, 0);
+  const box = $('tree');
+  if (!S.eps.length) {
+    const done = S.progress && S.progress.complete;
+    box.innerHTML = '<div class="empty">' + (done ? '没有找到接口（Spring Controller / JAX-RS / Feign）。' : '正在扫描接口…') + '</div>';
+  } else if (S.filter && !tree.count) {
+    box.innerHTML = '<div class="empty">没有匹配「' + esc(S.filter) + '」的接口</div>';
+  } else {
+    box.innerHTML = html.join('');
+  }
+}
+
+function setStatus(text) { S.status = text || ''; $('status').textContent = S.status; $('status').title = S.status; }
+
+function toggle(n, open) {
+  if (!n || n.kind === 'ep') return;
+  if (S.filter) {
+    S.collapsedInFilter = S.collapsedInFilter || new Set();
+    open = open === undefined ? S.collapsedInFilter.has(n.key) : open;
+    open ? S.collapsedInFilter.delete(n.key) : S.collapsedInFilter.add(n.key);
+  } else {
+    open = open === undefined ? !S.expanded.has(n.key) : open;
+    open ? S.expanded.add(n.key) : S.expanded.delete(n.key);
+  }
+  render();
+}
+
+function select(key, scroll) {
+  S.sel = key;
+  document.querySelectorAll('.row.sel').forEach((r) => r.classList.remove('sel'));
+  const el = document.querySelector('.row[data-k="' + CSS.escape(key) + '"]');
+  if (el) {
+    el.classList.add('sel');
+    if (scroll) el.scrollIntoView({ block: scroll === 'center' ? 'center' : 'nearest' });
+  }
+  return el;
+}
+
+function groupOf(n) { for (; n; n = n.parent) if (n.kind === 'module') return n.group; return null; }
+
+function upload(n) {
+  if (!n) { setStatus('先选中一个接口、目录或模块'); return; }
+  if (n.kind === 'root' && !S.filter) { send({ t: 'uploadAll' }); return; }
+  const keys = n.kind === 'ep' ? [n.k] : n.eps;
+  if (!keys.length) { setStatus('选中的节点下没有接口'); return; }
+  setStatus('正在上传 ' + keys.length + ' 个接口…');
+  send({ t: 'upload', keys });
+}
+
+function open(n) { if (n && n.kind === 'ep') send({ t: 'open', key: n.k }); }
+
+/* ---------- copy ---------- */
+function copyText(text, what) {
+  if (!text) return;
+  const done = () => setStatus('已复制' + (what ? what : '') + '：' + text);
+  const viaPlugin = () => send({ t: 'copy', text, what: what || '' });
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, viaPlugin);
+  else viaPlugin();
+}
+// ⌘C / Ctrl+C: an endpoint's path, else the node's name.
+function copyDefault(n) {
+  if (!n) return;
+  if (n.kind === 'ep') copyText(n.path, '路径');
+  else copyText(n.kind === 'root' ? String(n.count) : n.label, '名称');
+}
+
+function expandAll(n) {
+  (function walk(x) { if (x.kind !== 'ep') { S.expanded.add(x.key); S.collapsedInFilter?.delete(x.key); x.children.forEach(walk); } })(n);
+  render();
+}
+
+/* ---------- context menu ---------- */
+let menu = null;
+function closeMenu() { if (menu) { menu.remove(); menu = null; } }
+function showMenu(n, x, y) {
+  closeMenu();
+  const items = [];
+  if (n.kind === 'ep') {
+    items.push(['上传到 Apifox', () => upload(n)], null,
+      ['复制路径\t⌘C', () => copyText(n.path, '路径')], ['复制名称', () => copyText(n.label, '名称')], ['复制「方法 路径」', () => copyText(n.m + ' ' + n.path)], null,
+      ['绑定 Apifox 项目…', () => send({ t: 'bind', key: groupOf(n) })]);
+  } else if (n.kind === 'root') {
+    items.push([(S.filter ? '上传筛选出的 ' : '上传全部（') + n.count + ' 个接口' + (S.filter ? '' : '）'), () => upload(n)], ['重新扫描', () => $('b-refresh').click()], null,
+      ['全部展开', () => expandAll(n)], ['全部折叠', () => collapseAll()], null, ['绑定 Apifox 项目…', () => send({ t: 'bind' })]);
+  } else {
+    items.push(['上传到 Apifox（' + n.count + ' 个接口）', () => upload(n)], null, ['复制名称\t⌘C', () => copyText(n.label, '名称')], ['展开全部子项', () => expandAll(n)], null,
+      ['绑定 Apifox 项目…', () => send({ t: 'bind', key: groupOf(n) })]);
+  }
+  menu = document.createElement('div');
+  menu.className = 'menu';
+  for (const it of items) {
+    if (!it) { menu.appendChild(document.createElement('hr')); continue; }
+    const d = document.createElement('div');
+    const [label, key] = it[0].split('\t');
+    d.textContent = label;
+    if (key) { const k = document.createElement('span'); k.className = 'key'; k.textContent = isMac ? key : key.replace('⌘', 'Ctrl+'); d.appendChild(k); }
+    d.onclick = () => { closeMenu(); it[1](); };
+    menu.appendChild(d);
+  }
+  document.body.appendChild(menu);
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.max(0, Math.min(x, innerWidth - r.width - 4)) + 'px';
+  menu.style.top = Math.max(0, Math.min(y, innerHeight - r.height - 4)) + 'px';
+}
+addEventListener('mousedown', (e) => { if (menu && !menu.contains(e.target)) closeMenu(); });
+addEventListener('blur', closeMenu);
+
+function collapseAll() { S.expanded = new Set(['root']); S.collapsedInFilter = new Set(); render(); }
+
+/* ---------- events ---------- */
+const tv = $('tree');
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const nodeAt = (e) => { const r = e.target.closest('.row'); return r ? byKey.get(r.dataset.k) : null; };
+tv.addEventListener('click', (e) => {
+  const n = nodeAt(e);
+  if (!n) return;
+  select(n.key);
+  if (e.target.closest('[data-go]')) { open(n); return; }
+  if (e.target.closest('[data-t]')) toggle(n);
+});
+tv.addEventListener('dblclick', (e) => {
+  const n = nodeAt(e);
+  if (!n || e.target.closest('[data-go]')) return;
+  n.kind === 'ep' ? open(n) : toggle(n);
+});
+tv.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const n = nodeAt(e);
+  if (!n) return;
+  select(n.key);
+  showMenu(n, e.clientX, e.clientY);
+});
+tv.addEventListener('keydown', (e) => {
+  const at = rows.findIndex((n) => n.key === S.sel);
+  const cur = rows[at];
+  const go = (i) => { const n = rows[Math.max(0, Math.min(rows.length - 1, i))]; if (n) select(n.key, true); };
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c') {
+    e.preventDefault();
+    copyDefault(cur);
+    return;
+  }
+  switch (e.key) {
+    case 'ArrowDown': go(at + 1); break;
+    case 'ArrowUp': go(at < 0 ? 0 : at - 1); break;
+    case 'Home': go(0); break;
+    case 'End': go(rows.length - 1); break;
+    case 'ArrowRight':
+      if (cur && cur.kind !== 'ep') { if (!isOpen(cur)) toggle(cur, true); else go(at + 1); }
+      break;
+    case 'ArrowLeft':
+      if (cur && cur.kind !== 'ep' && isOpen(cur)) toggle(cur, false);
+      else if (cur && cur.parent) select(cur.parent.key, true);
+      break;
+    case 'Enter': if (cur) (cur.kind === 'ep' ? open(cur) : toggle(cur)); break;
+    case 'ContextMenu':
+      if (cur) { const el = select(cur.key, true); const r = el.getBoundingClientRect(); showMenu(cur, r.left + 40, r.bottom); }
+      break;
+    default: return;
+  }
+  e.preventDefault();
+});
+
+$('b-refresh').onclick = () => { setStatus('正在扫描…'); send({ t: 'refresh' }); };
+$('b-search').onclick = () => {
+  const on = $('search').classList.toggle('on');
+  $('b-search').classList.toggle('on', on);
+  if (on) $('q').focus(); else { $('q').value = ''; applyFilter(''); }
+};
+let ft = 0;
+$('q').addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(() => applyFilter($('q').value), 150); });
+$('q').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); $('b-search').click(); tv.focus(); }
+  if (e.key === 'ArrowDown') { e.preventDefault(); tv.focus(); if (rows[1]) select(rows[1].key, true); }
+});
+function applyFilter(q) { S.filter = q.trim().toLowerCase(); S.collapsedInFilter = new Set(); build(); render(); }
+$('b-expand').onclick = () => expandAll(tree);
+$('b-collapse').onclick = collapseAll;
+$('b-upload').onclick = () => upload(byKey.get(S.sel));
+$('b-bind').onclick = () => send({ t: 'bind', key: groupOf(byKey.get(S.sel)) });
+$('b-settings').onclick = () => send({ t: 'settings' });
+
+// Column divider.
+$('grip').addEventListener('mousedown', (e) => {
+  e.preventDefault();
+  const move = (ev) => {
+    const w = Math.max(120, Math.min(innerWidth - 80, ev.clientX));
+    S.width = w + 'px';
+    document.body.style.setProperty('--w', S.width);
+  };
+  const up = () => { removeEventListener('mousemove', move); removeEventListener('mouseup', up); };
+  addEventListener('mousemove', move);
+  addEventListener('mouseup', up);
+});
+
+function focusEndpoint(source, line) {
+  let e = S.eps.find((x) => x[4] === source && x[6] === line);
+  if (!e && S.filter) { $('q').value = ''; applyFilter(''); }
+  if (!e) {
+    if (S.progress && !S.progress.complete) { S.pendingFocus = [source, line]; setStatus('正在扫描，扫描到该接口后自动定位…'); }
+    else setStatus('这个方法不在接口列表里（被 ignore 规则忽略，或不是接口方法）');
+    return;
+  }
+  S.pendingFocus = null;
+  let n = byKey.get('e:' + keyOf(e));
+  if (!n && S.filter) { $('q').value = ''; applyFilter(''); n = byKey.get('e:' + keyOf(e)); }
+  if (!n) return;
+  for (let p = n.parent; p; p = p.parent) { S.expanded.add(p.key); S.collapsedInFilter?.delete(p.key); }
+  render();
+  const el = select(n.key, 'center');
+  if (el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  tv.focus();
+  setStatus('已定位：' + n.m + ' ' + n.path + (n.label && n.label !== n.path ? '  ' + n.label : ''));
+}
+
+function refreshTree(status) {
+  build();
+  if (S.sel && !byKey.has(S.sel)) S.sel = null;
+  render();
+  if (status !== undefined) setStatus(status);
+  if (S.pendingFocus) {
+    const [source, line] = S.pendingFocus;
+    if (S.eps.some((x) => x[4] === source && x[6] === line) || (S.progress && S.progress.complete)) focusEndpoint(source, line);
+  }
+}
+
+openidea.onMessage((raw) => {
+  let m;
+  try { m = JSON.parse(raw); } catch { return; }
+  if (m.t === 'data') {
+    if (m.v !== S.v) { S.expanded = new Set(['root']); S.sel = null; }
+    S.v = m.v; S.eps = m.eps || []; S.groups = m.groups || []; S.progress = m.progress || null;
+    refreshTree(m.status);
+  } else if (m.t === 'append') {
+    if (m.v !== S.v) return;
+    S.groups = m.groups || S.groups; S.progress = m.progress || S.progress;
+    const fresh = new Set((m.eps || []).map((e) => e[4]));
+    S.eps = S.eps.filter((e) => !fresh.has(e[4])).concat(m.eps || []);
+    refreshTree(m.status);
+  } else if (m.t === 'file') {
+    if (m.v !== S.v) return;
+    S.groups = m.groups || S.groups;
+    S.eps = S.eps.filter((e) => e[4] !== m.source).concat(m.eps || []);
+    refreshTree();
+  } else if (m.t === 'status') {
+    setStatus(m.text);
+  } else if (m.t === 'focus') {
+    focusEndpoint(m.source, m.line);
+  }
+});
+send({ t: 'ready' });
+</script>
+</body>
+</html>
